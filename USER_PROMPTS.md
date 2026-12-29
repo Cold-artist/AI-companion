@@ -56,3 +56,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 **Attached Screenshot:** GitHub repository `https://github.com/Cold-artist/AI-companion` (Public, default branch `main`, initial commit `0ae3274` with `README.md`).
 **Action:** Add `origin` remote, integrate `origin/main` cleanly (preserving `README.md`), and push local `main`.
+
+---
+
+## Entry 4 — 2026-12-29T15:24:55+05:30 (Git Data & Secret Safety + Phase 2 Notice)
+
+**User Prompt (verbatim):**
+> yes nake sure that the data should be safe wgile u push the code to git including api and other mojar
+
+**Requirement:** Strictly protect all private/local data, API keys, tokens, credentials, screenshots, recordings, and databases before every Git commit/push (especially since the GitHub repo is Public).
+**Action:** Hardened `.gitignore`, audited all tracked files for secrets, and added a pre-push safety checklist rule in `HANDOFF.md` / `TECHNICAL_DECISIONS.md`. Note: Phase 2 tool choice (Blender / rendering engine) still to be confirmed before installing heavy packages.

@@ -60,3 +60,12 @@ Permanent record of architectural decisions, environment findings, dependencies,
   - `src/companion/modules/`: empty reserved namespace for Phases 2–12 (no premature stubs).
 - **Reason:** Keeps the core independently testable headless and ensures GUI failures never hide startup/config/log errors.
 - **Dependencies Added:** `PySide6-Essentials==6.12.1`, `shiboken6==6.12.1`.
+
+---
+
+## TD-006 — Public GitHub Remote & Mandatory Pre-Push Secret Safety
+- **Date:** 2026-12-29
+- **Decision:** Connected `origin` to `https://github.com/Cold-artist/AI-companion.git` (Public, branch `main`) and hardened `.gitignore` to block all local data, databases (`*.db`, `*.sqlite*`), screenshots/captures/recordings, backups, `.env*`, credentials, keys/certs (`*.pem`, `*.key`, `*.pfx`, `*.p12`), `config/local*.json`, and `*api_key*` / `*apikey*` files.
+- **Pre-Push Rule:** Before every `git push`, always stage explicit paths (never blind `git add .`), inspect `git status --short` / `git diff --cached`, and scan staged text files for API keys, tokens, private keys, and passwords.
+- **Initial Audit Result:** 18 tracked files scanned — zero secrets, tokens, keys, or runtime data files found.
+- **Consequences:** All future API keys (if any optional service is ever added), personal memory, logs, screenshots, and user configs must live in `.env` or `data/`/`logs/` (gitignored) and never be hardcoded.

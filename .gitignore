@@ -10,15 +10,45 @@ env/
 .mypy_cache/
 .ruff_cache/
 
-# Local data / runtime / secrets
+# Local data / runtime / secrets (NEVER commit)
 data/
 logs/
+backups/
+screenshots/
+captures/
+recordings/
+audio_cache/
 *.db
 *.db-journal
 *.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
 *.log
 .env
 .env.*
+*.env
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+credentials.json
+client_secret*.json
+service_account*.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+config/local*.json
+*api_key*
+*apikey*
 
 # Model caches & large binaries (local-only, never commit)
 models/

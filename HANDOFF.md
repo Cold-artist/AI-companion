@@ -86,10 +86,13 @@
 - Phases 2–13 have not started (awaiting user approval).
 
 ### Next Task
-**Wait for user approval**, then begin **Phase 2 — Character Integration**:
-- First task in Phase 2: plan the free, zero-budget 3D character reconstruction/pipeline faithful to `assets/character/reference/ai companion shubh.jpg` (confirm whether Blender should be installed and choose between local Three.js/QtWebEngine or native Qt/OpenGL rendering).
+**Start Phase 2 — Character Integration** (user gave go-ahead, pending confirmation of 3D modeling & rendering pipeline before installing heavy tools):
+- Confirm 3D asset workflow (Blender + free image-to-3D/rigging vs alternative) and local rendering stack (Three.js via `PySide6-Addons`/QtWebEngine vs native Qt/OpenGL).
+- Preserve `assets/character/reference/ai companion shubh.jpg` as the visual source of truth.
 
 ### Important Notes
+- Remote: `origin` → `https://github.com/Cold-artist/AI-companion.git` (**Public** repo, `main` tracking `origin/main`).
+- **Pre-push safety rule (`TD-006`):** Never run blind `git add .`; inspect `git status` and scan staged files for secrets/data before every push. `.gitignore` blocks `data/`, `logs/`, `screenshots/`, `captures/`, `recordings/`, `backups/`, `*.db`, `*.sqlite*`, `.env*`, `secrets.*`, `credentials.json`, `*.pem`, `*.key`, and `*api_key*`.
 - Use `.\.venv\Scripts\python.exe` to run the app and tests.
 - Runtime folders `data/` and `logs/` are gitignored.
-- Do NOT start Phase 2 until the user explicitly approves it (`AGENT_INSTRUCTIONS.md`).
+- Do NOT start Phase 3+ until Phase 2 completes and the user approves.
