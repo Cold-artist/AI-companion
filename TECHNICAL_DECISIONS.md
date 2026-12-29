@@ -1,0 +1,62 @@
+# TECHNICAL DECISIONS
+
+Permanent record of architectural decisions, environment findings, dependencies, and constraints.
+
+---
+
+## TD-001 — Isolated Project Git Repository
+- **Date:** 2026-12-29
+- **Decision:** Initialized a dedicated Git repository inside `c:\Users\shubh\Documents\AI companion` with a `.gitignore` covering Python caches, virtual environments, runtime `data/` and `logs/`, SQLite databases, `.env`, and large local model files.
+- **Reason:** Running `git status` initially detected an uninitialized parent repository at `C:\Users\shubh\.git`. An isolated project repository prevents accidentally tracking unrelated user home directory files.
+- **Alternatives Considered:** Using the parent `C:\Users\shubh\.git` (rejected — unsafe and pollutes project history).
+- **Consequences:** All project commits stay self-contained inside the workspace.
+
+---
+
+## TD-002 — Preserving Official Character Reference in Original JPEG Format
+- **Date:** 2026-12-29
+- **Decision:** Saved the uploaded character reference verbatim as `assets/character/reference/ai companion shubh.jpg` (705,320 bytes, JPEG signature `FF D8 FF E0`).
+- **Reason:** The PRD references `ai companion shubh.webp`, but the uploaded file arrived as a genuine JPEG. Preserving the exact bytes avoids lossy re-encoding or misleading file extensions, while leaving `PRD.md` unmodified.
+- **Consequences:** Phase 2 should load `assets/character/reference/ai companion shubh.jpg` (or convert to `.webp` only if the user explicitly requests it). Note that the faint bottom-right sparkle watermark is from image generation and must be excluded from the 3D model.
+
+---
+
+## TD-003 — Verified Development Environment & Hardware Baseline
+- **Date:** 2026-12-29
+- **Environment Findings (inside sandbox):**
+  - **GPU:** `NVIDIA GeForce RTX 3050 6GB Laptop GPU`, `6144 MiB`, driver `537.53` (verified via `nvidia-smi`).
+  - **RAM / CPU:** PRD specifies 16 GB RAM and Intel Core i5 13th Gen. (`Get-CimInstance` was blocked by sandbox CIM permissions; should be re-verified outside sandbox if exact model/speed is needed later.)
+  - **Python:** `C:\Users\shubh\AppData\Local\Python\bin\python.exe` → **Python 3.14.0** with `pip 25.3` and `venv` module available.
+  - **Windows Store alias:** `C:\Users\shubh\AppData\Local\Microsoft\WindowsApps\python.exe` and `py.exe` failed to execute inside sandbox.
+  - **Anaconda:** `C:\Users\shubh\anaconda3\python.exe` returned Access Denied inside sandbox (outside workspace).
+  - **Node.js:** `v24.15.0` (available for potential future Three.js tooling/checks if chosen in Phase 2).
+  - **Git:** `2.50.0.windows.2`.
+  - **Ollama:** Not installed (not found in `PATH` or `C:\Users\shubh\AppData\Local\Programs\Ollama\ollama.exe`). Needed in Phase 5.
+  - **Blender:** Not installed (not found in `PATH` or `C:\Program Files\Blender Foundation`). Needed in Phase 2/3 if local Blender modeling/rigging is used.
+- **Key Risk Flag — Python 3.14 Compatibility:** Python 3.14.0 is the only accessible Python binary right now. Before installing PySide6 (Phase 1), audio/Whisper (Phase 6), or CV/automation libraries (Phases 8–11), wheel availability on Python 3.14 must be verified. If key packages lack Python 3.14 wheels, installing Python 3.11 or 3.12 (free, official python.org installer) should be proposed to the user before proceeding.
+- **Dependencies Added:** None yet (no packages installed during project initialization).
+
+---
+
+## TD-004 — `PySide6-Essentials` Selected for Phase 1 GUI on Python 3.14.0
+- **Date:** 2026-12-29
+- **Decision:** Installed `PySide6-Essentials 6.12.1` (`shiboken6 6.12.1`) in `.venv` via `requirements.txt` (`PySide6-Essentials>=6.8,<7.0`).
+- **Reason:**
+  - Zero-budget compliant (LGPL v3, completely free, no API keys or subscriptions).
+  - Ships `cp310-abi3-win_amd64` wheels that install and run natively on **Python 3.14.0** (resolves the Phase 1 PySide6 risk noted in `TD-003`).
+  - Lightweight (~81.9 MB wheel) vs full `PySide6` meta-package, avoiding unnecessary QtWebEngine / multimedia bloat until actually needed.
+- **Alternatives Considered:** Full `PySide6` package (deferred — can add `PySide6-Addons` in Phase 2 only if Three.js/QtWebEngine is chosen for 3D rendering); Tkinter (rejected — weaker overlay/transparency/Qt ecosystem alignment with PRD).
+- **Consequences:** Future-phase packages (`faster-whisper`, audio, CV, automation) will still need individual Python 3.14 wheel checks when their phases begin.
+
+---
+
+## TD-005 — Phase 1 Foundation Architecture (Config, Logging, Errors, Entry Point)
+- **Date:** 2026-12-29
+- **Decision:** Kept Phase 1 strictly modular using Python standard library for core services:
+  - `src/companion/config.py`: `config/default_config.json` defaults + deep-merged `data/config.json` user overrides, atomic writes (`.json.tmp` → replace), graceful fallback on corrupted JSON.
+  - `src/companion/logging_setup.py`: rotating file handler (`logs/companion.log`, 2 MB × 3 backups) + console output, handler deduplication.
+  - `src/companion/errors.py`: `sys.excepthook` logging unhandled exceptions cleanly with optional UI dialog callback.
+  - `src/companion/app.py`: minimal PySide6 `FoundationWindow` with `--smoke-test` (`auto_close_ms`) support that avoids polluting `data/config.json`.
+  - `src/companion/modules/`: empty reserved namespace for Phases 2–12 (no premature stubs).
+- **Reason:** Keeps the core independently testable headless and ensures GUI failures never hide startup/config/log errors.
+- **Dependencies Added:** `PySide6-Essentials==6.12.1`, `shiboken6==6.12.1`.

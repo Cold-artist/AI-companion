@@ -1,0 +1,33 @@
+{
+  "app": {
+    "name": "Personal AI Desktop Companion",
+    "version": "0.1.0",
+    "offline_first": true,
+    "auto_start_with_windows": false
+  },
+  "character": {
+    "name": "Shubh Companion",
+    "reference_image": "assets/character/reference/ai companion shubh.jpg",
+    "personality": "friendly",
+    "always_on_top": true,
+    "scale": 1.0
+  },
+  "window": {
+    "width": 520,
+    "height": 380,
+    "remember_position": true,
+    "x": null,
+    "y": null
+  },
+  "privacy": {
+    "screen_awareness_enabled": false,
+    "memory_enabled": true,
+    "excluded_apps": []
+  },
+  "logging": {
+    "level": "INFO",
+    "file": "logs/companion.log",
+    "max_bytes": 2097152,
+    "backup_count": 3
+  }
+}
