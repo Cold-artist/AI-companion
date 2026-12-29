@@ -3,20 +3,15 @@
 ---
 
 ### Project Status
-**Phase 1 — Project Foundation is COMPLETE and verified.** All Phase 1 tasks (1.1–1.10) are done, tested, and ready for user review/approval before Phase 2 begins.
+**Phase 1 — Project Foundation is COMPLETE, committed, and pushed to GitHub (`origin/main`).** Stopped cleanly before Phase 2 per user request so the next agent can pick up without partial work.
 
 ### Active Phase
-**Phase 1 — Project Foundation** (Completed; awaiting user approval to start **Phase 2 — Character Integration**).
+**Ready for Phase 2 — Character Integration** (NOT started yet; awaiting user's 3D stack confirmation).
 
 ### Last Completed Task
-- **Phase 1 Tasks 1.3–1.10 (Project foundation implementation, verification, and commit):**
-  - Created modular directory layout (`src/companion/`, `src/companion/modules/`, `config/`, `tests/`, `data/`, `logs/`).
-  - Created `.venv` with Python 3.14.0 and installed `PySide6-Essentials 6.12.1` + `shiboken6 6.12.1`.
-  - Implemented `ConfigManager` (default overlay, deep merge, corrupt-JSON fallback, atomic saves).
-  - Implemented rotating file + console logging (`logs/companion.log`, 2 MB × 3 backups).
-  - Implemented top-level `sys.excepthook` handler with optional interactive error dialog.
-  - Implemented minimal PySide6 `FoundationWindow` and `main.py` (`--smoke-test`, `--no-gui`).
-  - Added and passed 6 unit tests + native Windows Qt GUI smoke test (`520x380`, clean exit code `0`).
+- Connected GitHub remote `https://github.com/Cold-artist/AI-companion.git` (merged remote `README.md`, pushed Phase 1).
+- Hardened `.gitignore` for secrets/keys/databases/media and audited all 18 tracked files (zero secrets found; `TD-006`).
+- Prepared clean handoff (`USER_PROMPTS.md` Entry 5 + `HANDOFF.md` updated) and pushed to `origin/main`.
 
 ### Completed Features
 - Repository documentation foundation (`PRD.md`, `AGENT_INSTRUCTIONS.md`, `USER_PROMPTS.md`, `TECHNICAL_DECISIONS.md`, `HANDOFF.md`, `.gitignore`).
