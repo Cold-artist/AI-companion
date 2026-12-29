@@ -46,3 +46,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 **Context:** Response to Phase 1 status report and request to proceed with Tasks 1.3–1.9 (and complete Phase 1 foundation).
 **Decision:** Approved continuing Phase 1 — Project Foundation. Must stop after Phase 1 completion report and wait for user approval before Phase 2.
+
+---
+
+## Entry 3 — 2026-12-29T15:22:13+05:30 (GitHub Repository Created)
+
+**User Prompt (verbatim):**
+> i have created a repo for it
+
+**Attached Screenshot:** GitHub repository `https://github.com/Cold-artist/AI-companion` (Public, default branch `main`, initial commit `0ae3274` with `README.md`).
+**Action:** Add `origin` remote, integrate `origin/main` cleanly (preserving `README.md`), and push local `main`.
