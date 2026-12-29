@@ -75,3 +75,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > can u do that stuff in 25 tokens plus before leaing the task u also need to update the file so next agent can pull the work from where we left if u can do that in thta much its good or just leave and update it
 
 **Action:** Did NOT start Phase 2 under tight token budget. Updated `HANDOFF.md` and `USER_PROMPTS.md`, verified clean state, committed, and pushed to `origin/main` so the next agent can resume cleanly at Phase 2.
+
+---
+
+## Entry 6 — 2026-12-29T15:32:34+05:30 (Mandatory Low-Token Handoff Rule)
+
+**User Prompt (verbatim):**
+> also i also want that make sure to updATE this that every agent need to update that before it goes to zero tokens so it dont create any problems in mid
+
+**Requirement:** Every AI agent must proactively update `HANDOFF.md` (plus `USER_PROMPTS.md` / `TECHNICAL_DECISIONS.md` as needed), verify secret-free state, commit, and push **before** hitting zero tokens/context so work never breaks mid-task.
+**Action:** Added mandatory proactive low-token checkpoint rule to `AGENT_INSTRUCTIONS.md` Section 14 and pushed to `origin/main`.

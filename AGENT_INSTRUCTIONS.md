@@ -120,13 +120,15 @@ Before adding any dependency:
 - Commit meaningful completed tasks when appropriate; avoid destructive Git operations without approval.
 - Note: this project has its own isolated `.git` inside `c:\Users\shubh\Documents\AI companion`.
 
-## 14. Interruption and Agent Switching
-Before stopping or switching agents:
-1. Save all completed work.
-2. Run relevant tests.
-3. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md` (if needed), and `USER_PROMPTS.md` (if new user instructions arrived).
-4. Document the exact stopping point, incomplete work, known errors, and next exact task.
-5. Preserve the Git state.
+## 14. Interruption, Low-Token Warning, and Agent Switching
+**Mandatory Proactive Rule:** Before running out of tokens/context (never wait until hitting zero tokens mid-task), stop starting new tasks/features and perform a clean handoff checkpoint so the next agent can resume with zero broken or partial work:
+1. Stop cleanly at a stable point (do not leave half-written changes unrecorded).
+2. Save all completed work and run relevant tests if code changed.
+3. Update `HANDOFF.md` (exact stopping point, incomplete work, known errors, next exact task), `TECHNICAL_DECISIONS.md` (if needed), and `USER_PROMPTS.md` (with any new user instructions).
+4. Check `git status`, verify no secrets/local data are staged (`TD-006`), commit with explicit paths, and push to `origin/main` when connected.
+5. Report the exact handoff commit hash and next starting task concisely.
+
+The next agent must be able to continue cleanly without needing your conversation history.
 
 ## 15. When Something Is Unclear
 Inspect `PRD.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`, and the codebase first. If still genuinely missing or contradictory, ask the user **one focused question**.
