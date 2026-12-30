@@ -297,7 +297,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 ---
 
-## Entry 30 — 2026-12-30 (Start Phase 5 + 6)
+## Entry 31 — 2026-12-30 (Change wake word to "hey shubh" + Phase 7)
+
+**User Prompt (verbatim):**
+> aye it should come from hey shubh is it possible to put this insted jarvis and go for next phase
+
+**Requirement:** Replace "hey jarvis" wake word with "hey shubh". Then proceed to Phase 7 (Memory System).
+**Action:** Replaced openwakeword-based wake detection with a Whisper-based rolling-window detector listening for "hey shubh". Fuzzy matching handles pronunciation variants. Phrase is config-driven (`voice.wake_phrase`). 33/33 tests pass. Proceeding to Phase 7.
 
 **User Prompt (verbatim):**
 > sure man go for it

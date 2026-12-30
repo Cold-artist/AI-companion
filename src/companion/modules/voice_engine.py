@@ -1,22 +1,25 @@
 """Voice Engine — Phase 6: offline wake-word, speech recognition, TTS.
 
 Responsibilities (Module 5 per PRD §15.2):
-- Wake-word detection via openwakeword (local, no network).
-- Speech recognition via faster-whisper (local Whisper, GPU-accelerated).
-- Text-to-speech via piper-tts (local neural TTS, offline).
-- Emit Qt signals so the UI and character animations stay in sync.
-- Run every audio operation in background threads; never block the Qt event loop.
+- Wake-word detection: Whisper-based continuous listener that triggers on
+  "hey shubh" (or any configurable phrase). No external model needed beyond
+  the already-loaded faster-whisper model.
+- Speech recognition: faster-whisper (local Whisper, GPU-accelerated).
+- Text-to-speech: piper-tts (local neural TTS, offline).
+- Run every audio operation in background daemon threads.
+- Emit callbacks so the Qt UI and character animations stay in sync.
 
-Design decisions (TD-011):
-- Wake word: "hey buddy" built-in model from openwakeword (no training needed).
-- STT: faster-whisper "tiny" model on first use; auto-downloaded to cache.
-  Runs on CUDA (RTX 3050) with int8 quantisation for minimal VRAM use (~200 MB).
-- TTS: piper-tts "en_US-ryan-medium" voice; model auto-downloaded on first use.
-  Renders to a NumPy array piped directly to sounddevice — no temp file needed.
-- All three subsystems are individually enable/disable-able so a failure in one
-  does not prevent the others from working.
-- Push-to-talk fallback: the ChatPanel calls start_listening() directly when the
-  user presses a hotkey, bypassing wake-word detection entirely.
+Design decisions (TD-011 update):
+- Wake phrase: "hey shubh" — detected by running faster-whisper tiny on 2-second
+  rolling audio windows. No separate model or training required. The same Whisper
+  instance used for STT is reused for wake detection (loaded once, shared).
+- Wake-phrase matching is fuzzy (lowercase substring + edit-distance fallback)
+  so minor pronunciation variation ("hey shub", "hey shuba") still triggers.
+- After wake detection: 8-second capture window ends on 1.5 s trailing silence.
+- STT: faster-whisper tiny, CUDA/int8 (RTX 3050), CPU/int8 fallback.
+- TTS: piper-tts en_US-ryan-medium, in-memory PCM via io.BytesIO → sounddevice.
+- Push-to-talk: ChatPanel calls start_listening() directly (bypasses wake detection).
+- All subsystems fail independently — TTS failure does not break STT.
 """
 
 from __future__ import annotations
@@ -34,32 +37,70 @@ import numpy as np
 logger = logging.getLogger("companion.voice_engine")
 
 # ---------------------------------------------------------------------------
-# Constants / paths
+# Configuration defaults
 # ---------------------------------------------------------------------------
 
-# openwakeword built-in model names (no download required for bundled ones)
-WAKEWORD_MODEL = "hey_jarvis"           # built-in; triggers reliably offline
-WAKEWORD_THRESHOLD = 0.5               # confidence threshold (0–1)
-
-# faster-whisper model — "tiny" is ~75 MB VRAM, very fast, good accuracy for
-# clear microphone input.  "base" (~150 MB) is the next step up if needed.
 WHISPER_MODEL_SIZE = "tiny"
-WHISPER_DEVICE = "cuda"                 # falls back to "cpu" if CUDA unavailable
-WHISPER_COMPUTE = "int8"               # int8 for minimal VRAM on RTX 3050
+WHISPER_DEVICE     = "cuda"
+WHISPER_COMPUTE    = "int8"
 
-# Piper voice — ryan-medium: natural male US-English voice, ~65 MB model
-PIPER_VOICE = "en_US-ryan-medium"
+PIPER_VOICE        = "en_US-ryan-medium"
 
-# Audio settings
-SAMPLE_RATE = 16000                    # Hz — standard for Whisper
-CHANNELS = 1
-DTYPE = "int16"
-RECORD_SECONDS = 8                     # max recording window after wake-word
-SILENCE_THRESHOLD_RMS = 300            # RMS below this = silence
-SILENCE_DURATION = 1.5                 # seconds of silence to end recording
+SAMPLE_RATE        = 16000   # Hz — Whisper standard
+CHANNELS           = 1
+DTYPE              = "int16"
 
-# Download cache for piper models
+# Wake-word detection
+WAKE_PHRASE        = "hey shubh"      # primary trigger phrase
+WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
+WAKE_WINDOW_SEC    = 2.0              # audio window fed to Whisper for detection
+WAKE_STRIDE_SEC    = 1.0             # how often the window slides (overlap = 1 s)
+
+# Post-wake recording
+RECORD_SECONDS          = 8      # max recording after wake word
+SILENCE_THRESHOLD_RMS   = 300    # RMS below this = silence
+SILENCE_DURATION        = 1.5    # seconds of silence to end recording
+
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
+
+
+# ---------------------------------------------------------------------------
+# Fuzzy phrase matcher
+# ---------------------------------------------------------------------------
+
+def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
+    """Return True if transcript contains the wake phrase (fuzzy, lowercase)."""
+    t = transcript.lower().strip()
+    if phrase in t:
+        return True
+    for alt in alts:
+        if alt in t:
+            return True
+    # Simple edit-distance check for single-word mutation
+    words = t.split()
+    target_words = phrase.split()
+    if len(words) >= len(target_words):
+        for i in range(len(words) - len(target_words) + 1):
+            window = " ".join(words[i : i + len(target_words)])
+            if _edit_distance(window, phrase) <= 2:
+                return True
+    return False
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance between two strings."""
+    if len(a) < len(b):
+        a, b = b, a
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i]
+        for j, cb in enumerate(b, 1):
+            curr.append(min(prev[j] + 1, curr[j - 1] + 1,
+                            prev[j - 1] + (ca != cb)))
+        prev = curr
+    return prev[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -67,24 +108,22 @@ PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
 # ---------------------------------------------------------------------------
 
 class VoiceEngine:
-    """Manages wake-word detection, STT, and TTS in background threads.
+    """Wake-word detection, STT, and TTS in background threads.
 
-    Signals (emit on the Qt main thread via the signal bridge set by the UI):
-      on_wake_word()         — wake word detected
-      on_listening_start()   — microphone opened for capture
-      on_transcript(text)    — STT result ready
-      on_tts_start()         — TTS about to play
-      on_tts_end()           — TTS playback finished
-      on_error(message)      — any subsystem error
+    Callbacks (set by the UI; called from background threads):
+        on_wake_word()          — wake phrase detected
+        on_listening_start()    — mic opened for full capture
+        on_transcript(text)     — STT result ready
+        on_tts_start()          — TTS about to play
+        on_tts_end()            — TTS playback finished
+        on_error(message)       — subsystem error
 
     Usage::
-
         engine = VoiceEngine(config)
-        engine.on_transcript = lambda text: brain.send_message(text, ...)
+        engine.on_transcript = lambda t: brain.send_message(t, callback=cb)
+        engine.start()
         engine.start_wake_word_detection()
-        # or directly:
-        engine.start_listening()          # push-to-talk
-        engine.speak("Hello!")            # TTS
+        engine.speak("Hello!")
         engine.stop()
     """
 
@@ -92,27 +131,31 @@ class VoiceEngine:
         self._config = config
         self._running = False
 
-        # Subsystem state
-        self._whisper = None
-        self._piper_voice = None
-        self._oww_model = None
+        self._whisper  = None
+        self._piper    = None
         self._stt_ready = False
         self._tts_ready = False
-        self._ww_ready = False
+        self._ww_ready  = False
 
-        # Callbacks (set by the UI / chat panel)
-        self.on_wake_word: Callable[[], None] | None = None
-        self.on_listening_start: Callable[[], None] | None = None
-        self.on_transcript: Callable[[str], None] | None = None
-        self.on_tts_start: Callable[[], None] | None = None
-        self.on_tts_end: Callable[[], None] | None = None
-        self.on_error: Callable[[str], None] | None = None
+        # Configurable wake phrase
+        self._wake_phrase = WAKE_PHRASE
+        if config is not None:
+            self._wake_phrase = str(config.get("voice.wake_phrase", WAKE_PHRASE))
+        self._wake_alts = WAKE_PHRASE_ALT
+
+        # Callbacks
+        self.on_wake_word:       Callable[[], None]       | None = None
+        self.on_listening_start: Callable[[], None]       | None = None
+        self.on_transcript:      Callable[[str], None]    | None = None
+        self.on_tts_start:       Callable[[], None]       | None = None
+        self.on_tts_end:         Callable[[], None]       | None = None
+        self.on_error:           Callable[[str], None]    | None = None
 
         self._tts_queue: queue.Queue = queue.Queue()
         self._ww_thread: threading.Thread | None = None
         self._tts_thread: threading.Thread | None = None
         self._listening = False
-        self._speaking = False
+        self._speaking  = False
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -123,46 +166,56 @@ class VoiceEngine:
         self._running = True
         threading.Thread(target=self._load_stt, daemon=True, name="voice-stt-load").start()
         threading.Thread(target=self._load_tts, daemon=True, name="voice-tts-load").start()
-        # TTS playback worker
-        self._tts_thread = threading.Thread(target=self._tts_worker, daemon=True, name="voice-tts")
+        self._tts_thread = threading.Thread(
+            target=self._tts_worker, daemon=True, name="voice-tts"
+        )
         self._tts_thread.start()
 
     def stop(self) -> None:
         self._running = False
-        self._tts_queue.put(None)   # sentinel to stop TTS worker
+        self._tts_queue.put(None)   # sentinel
 
     # ------------------------------------------------------------------
-    # STT loading
+    # STT / Whisper loading  (shared by wake-word detection and full STT)
     # ------------------------------------------------------------------
 
     def _load_stt(self) -> None:
         try:
             from faster_whisper import WhisperModel
-            device = WHISPER_DEVICE
-            compute = WHISPER_COMPUTE
             try:
-                model = WhisperModel(WHISPER_MODEL_SIZE, device=device, compute_type=compute)
-                logger.info("Whisper '%s' loaded on %s/%s", WHISPER_MODEL_SIZE, device, compute)
+                model = WhisperModel(
+                    WHISPER_MODEL_SIZE,
+                    device=WHISPER_DEVICE,
+                    compute_type=WHISPER_COMPUTE,
+                )
+                logger.info("Whisper '%s' loaded (CUDA/int8).", WHISPER_MODEL_SIZE)
             except Exception:
-                logger.warning("CUDA unavailable for Whisper, falling back to CPU.")
-                model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
-                logger.info("Whisper '%s' loaded on CPU/int8", WHISPER_MODEL_SIZE)
+                logger.warning("CUDA unavailable for Whisper — falling back to CPU.")
+                model = WhisperModel(
+                    WHISPER_MODEL_SIZE, device="cpu", compute_type="int8"
+                )
+                logger.info("Whisper '%s' loaded (CPU/int8).", WHISPER_MODEL_SIZE)
             self._whisper = model
             self._stt_ready = True
+            self._ww_ready  = True   # same model drives wake detection
         except Exception as exc:
             logger.error("Failed to load Whisper: %s", exc)
             self._emit_error(f"Speech recognition failed to load: {exc}")
 
     # ------------------------------------------------------------------
-    # TTS loading
+    # TTS / Piper loading
     # ------------------------------------------------------------------
 
     def _load_tts(self) -> None:
         try:
             from piper.voice import PiperVoice
             PIPER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-            voice = PiperVoice.load(PIPER_VOICE, data_path=str(PIPER_MODELS_DIR), download_onnx=True)
-            self._piper_voice = voice
+            voice = PiperVoice.load(
+                PIPER_VOICE,
+                data_path=str(PIPER_MODELS_DIR),
+                download_onnx=True,
+            )
+            self._piper = voice
             self._tts_ready = True
             logger.info("Piper TTS voice '%s' loaded.", PIPER_VOICE)
         except Exception as exc:
@@ -170,70 +223,119 @@ class VoiceEngine:
             self._emit_error(f"Text-to-speech failed to load: {exc}")
 
     # ------------------------------------------------------------------
-    # Wake-word detection
+    # Wake-word detection  (Whisper-based, no separate model)
     # ------------------------------------------------------------------
 
     def start_wake_word_detection(self) -> None:
-        """Start continuous wake-word listening in a background thread."""
+        """Start continuous Whisper-based 'hey shubh' detection."""
         if self._ww_thread and self._ww_thread.is_alive():
             return
         self._ww_thread = threading.Thread(
             target=self._ww_loop, daemon=True, name="voice-wakeword"
         )
         self._ww_thread.start()
-        logger.info("Wake-word detection started (model: %s, threshold: %s).",
-                    WAKEWORD_MODEL, WAKEWORD_THRESHOLD)
+        logger.info(
+            "Wake-word detection started (phrase: %r, window: %.1f s).",
+            self._wake_phrase, WAKE_WINDOW_SEC,
+        )
 
     def stop_wake_word_detection(self) -> None:
         self._running = False
 
     def _ww_loop(self) -> None:
+        """Continuously record short windows and check for wake phrase."""
+        # Wait until Whisper is loaded (up to 60 s)
+        deadline = time.time() + 60
+        while not self._stt_ready and time.time() < deadline:
+            time.sleep(0.5)
+        if not self._stt_ready:
+            logger.error("Whisper never loaded — wake-word detection aborted.")
+            return
+
         try:
             import sounddevice as sd
-            from openwakeword.model import Model
 
-            oww = Model(wakeword_models=[WAKEWORD_MODEL], inference_framework="onnx")
-            self._oww_model = oww
-            self._ww_ready = True
-            logger.info("openwakeword model loaded.")
-
-            chunk_size = 1280   # 80 ms at 16 kHz — openwakeword recommended
+            window_samples = int(SAMPLE_RATE * WAKE_WINDOW_SEC)
+            stride_samples = int(SAMPLE_RATE * WAKE_STRIDE_SEC)
+            ring: list[np.ndarray] = []
+            ring_len = 0
             audio_q: queue.Queue = queue.Queue()
 
-            def _audio_cb(indata, frames, time_info, status):
-                if status:
-                    logger.debug("Wake-word audio status: %s", status)
+            def _cb(indata, frames, time_info, status):
                 audio_q.put(indata.copy())
 
+            chunk_size = int(SAMPLE_RATE * 0.1)   # 100 ms chunks
             with sd.InputStream(
                 samplerate=SAMPLE_RATE,
                 channels=CHANNELS,
                 dtype=DTYPE,
                 blocksize=chunk_size,
-                callback=_audio_cb,
+                callback=_cb,
             ):
+                logger.info("Wake-word mic stream open. Listening for %r…", self._wake_phrase)
                 while self._running:
+                    # Skip while actively listening (full capture) or speaking
+                    if self._listening or self._speaking:
+                        try:
+                            audio_q.get(timeout=0.1)
+                        except queue.Empty:
+                            pass
+                        continue
+
                     try:
-                        chunk = audio_q.get(timeout=0.5)
+                        chunk = audio_q.get(timeout=0.3)
                     except queue.Empty:
                         continue
-                    if self._listening or self._speaking:
-                        continue   # don't trigger during active listen/speak
-                    prediction = oww.predict(chunk.flatten())
-                    score = prediction.get(WAKEWORD_MODEL, 0.0)
-                    if score >= WAKEWORD_THRESHOLD:
-                        logger.info("Wake word detected (score=%.2f).", score)
-                        oww.reset()
+
+                    ring.append(chunk)
+                    ring_len += len(chunk)
+
+                    # Keep only the last WAKE_WINDOW_SEC of audio
+                    while ring_len > window_samples and ring:
+                        removed = ring.pop(0)
+                        ring_len -= len(removed)
+
+                    # Only run Whisper when we have a full window
+                    if ring_len < window_samples:
+                        continue
+
+                    # Run Whisper on the window
+                    audio = (
+                        np.concatenate(ring, axis=0)
+                        .flatten()
+                        .astype(np.float32) / 32768.0
+                    )
+                    try:
+                        segments, _ = self._whisper.transcribe(
+                            audio,
+                            language="en",
+                            beam_size=1,          # fastest setting for wake detection
+                            vad_filter=False,     # don't skip — wake phrase may be quiet
+                        )
+                        transcript = " ".join(s.text for s in segments).strip()
+                    except Exception as exc:
+                        logger.debug("Wake-word transcription error: %s", exc)
+                        continue
+
+                    if transcript:
+                        logger.debug("Wake window transcript: %r", transcript)
+
+                    if _phrase_detected(transcript, self._wake_phrase, self._wake_alts):
+                        logger.info("Wake phrase %r detected!", self._wake_phrase)
+                        ring.clear()
+                        ring_len = 0
                         if self.on_wake_word:
                             self.on_wake_word()
                         self.start_listening()
+                        # Slide window by STRIDE (allow partial overlap)
+                        time.sleep(WAKE_STRIDE_SEC)
 
         except Exception as exc:
             logger.error("Wake-word detection error: %s", exc)
             self._emit_error(f"Wake-word detection failed: {exc}")
 
     # ------------------------------------------------------------------
-    # STT — start_listening / record loop
+    # STT — push-to-talk / post-wake-word recording
     # ------------------------------------------------------------------
 
     def start_listening(self) -> None:
@@ -241,7 +343,9 @@ class VoiceEngine:
         if self._listening:
             return
         threading.Thread(
-            target=self._record_and_transcribe, daemon=True, name="voice-record"
+            target=self._record_and_transcribe,
+            daemon=True,
+            name="voice-record",
         ).start()
 
     def _record_and_transcribe(self) -> None:
@@ -256,15 +360,15 @@ class VoiceEngine:
                 self._emit_error("Speech recognition is still loading, please wait.")
                 return
 
-            logger.info("Recording…")
+            logger.info("Full capture started…")
             frames: list[np.ndarray] = []
             silence_since: float | None = None
             start_time = time.time()
 
-            chunk_size = int(SAMPLE_RATE * 0.1)   # 100 ms chunks
+            chunk_size = int(SAMPLE_RATE * 0.1)
             audio_q: queue.Queue = queue.Queue()
 
-            def _cb(indata, fr, t, status):
+            def _cb(indata, frames_count, time_info, status):
                 audio_q.put(indata.copy())
 
             with sd.InputStream(
@@ -282,13 +386,15 @@ class VoiceEngine:
 
                     frames.append(chunk)
                     elapsed = time.time() - start_time
-                    rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
+                    rms = float(
+                        np.sqrt(np.mean(chunk.astype(np.float32) ** 2))
+                    )
 
                     if rms < SILENCE_THRESHOLD_RMS:
                         if silence_since is None:
                             silence_since = time.time()
                         elif time.time() - silence_since >= SILENCE_DURATION:
-                            break   # trailing silence detected
+                            break
                     else:
                         silence_since = None
 
@@ -299,17 +405,23 @@ class VoiceEngine:
                 logger.info("No audio captured.")
                 return
 
-            audio = np.concatenate(frames, axis=0).flatten().astype(np.float32) / 32768.0
-            logger.info("Captured %.1f s of audio; running STT…", len(audio) / SAMPLE_RATE)
+            audio = (
+                np.concatenate(frames, axis=0)
+                .flatten()
+                .astype(np.float32) / 32768.0
+            )
+            logger.info(
+                "Captured %.1f s of audio; running STT…", len(audio) / SAMPLE_RATE
+            )
 
-            segments, _info = self._whisper.transcribe(
+            segments, _ = self._whisper.transcribe(
                 audio,
                 language="en",
                 beam_size=3,
                 vad_filter=True,
                 vad_parameters={"min_silence_duration_ms": 400},
             )
-            transcript = " ".join(seg.text for seg in segments).strip()
+            transcript = " ".join(s.text for s in segments).strip()
             logger.info("Transcript: %r", transcript)
 
             if transcript and self.on_transcript:
@@ -334,31 +446,29 @@ class VoiceEngine:
         self._tts_queue.put(text)
 
     def _tts_worker(self) -> None:
-        """Background thread: drain TTS queue and play audio."""
         while True:
             item = self._tts_queue.get()
             if item is None:
-                break   # stop sentinel
+                break
             self._do_speak(item)
 
     def _do_speak(self, text: str) -> None:
         try:
             import sounddevice as sd
 
-            if not self._tts_ready or self._piper_voice is None:
-                logger.warning("TTS not ready yet; queuing text: %r", text[:40])
-                # Retry once after a short wait
+            if not self._tts_ready or self._piper is None:
+                # Retry once
                 time.sleep(3)
-                if not self._tts_ready or self._piper_voice is None:
+                if not self._tts_ready or self._piper is None:
+                    logger.warning("TTS not ready, dropping: %r", text[:40])
                     return
 
             self._speaking = True
             if self.on_tts_start:
                 self.on_tts_start()
 
-            # Render to raw PCM bytes in memory
             buf = io.BytesIO()
-            with self._piper_voice.to_stream(text) as stream:
+            with self._piper.to_stream(text) as stream:
                 for audio_bytes in stream:
                     buf.write(audio_bytes)
 
@@ -367,7 +477,7 @@ class VoiceEngine:
             if raw.size == 0:
                 return
 
-            sr = self._piper_voice.config.sample_rate
+            sr = self._piper.config.sample_rate
             sd.play(raw, samplerate=sr, blocking=True)
             sd.wait()
 

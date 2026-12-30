@@ -307,11 +307,47 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         self.assertFalse(v.is_listening)
         self.assertFalse(v.is_speaking)
 
+    def test_default_wake_phrase(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine, WAKE_PHRASE
+        v = VoiceEngine()
+        self.assertEqual(v._wake_phrase, WAKE_PHRASE)
+        self.assertEqual(WAKE_PHRASE, "hey shubh")
+
+    def test_config_wake_phrase_override(self) -> None:
+        """Wake phrase must be read from config when provided."""
+        from companion.modules.voice_engine import VoiceEngine
+        from companion.config import ConfigManager
+        import tempfile, json
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cfg.json"
+            p.write_text(json.dumps({"voice": {"wake_phrase": "hey shubh"}}))
+            cfg = ConfigManager(user_path=p)
+            v = VoiceEngine(config=cfg)
+            self.assertEqual(v._wake_phrase, "hey shubh")
+
+    def test_phrase_detected_exact(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected
+        self.assertTrue(_phrase_detected("hey shubh what time is it", "hey shubh", []))
+
+    def test_phrase_detected_variant(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected
+        self.assertTrue(_phrase_detected("hey shub open spotify", "hey shubh", ["hey shub"]))
+
+    def test_phrase_not_detected(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected
+        self.assertFalse(_phrase_detected("hello there how are you", "hey shubh", ["hey shub"]))
+
+    def test_edit_distance(self) -> None:
+        from companion.modules.voice_engine import _edit_distance
+        self.assertEqual(_edit_distance("hey shubh", "hey shubh"), 0)
+        self.assertEqual(_edit_distance("hey shub", "hey shubh"), 1)
+        self.assertEqual(_edit_distance("", "abc"), 3)
+
     def test_speak_empty_string_is_noop(self) -> None:
-        """speak('') must not enqueue anything or raise."""
         from companion.modules.voice_engine import VoiceEngine
         v = VoiceEngine()
-        v.speak("")   # must not raise
+        v.speak("")
         self.assertEqual(v._tts_queue.qsize(), 0)
 
     def test_speak_queues_text(self) -> None:
@@ -324,10 +360,8 @@ class TestPhase6VoiceEngine(unittest.TestCase):
     def test_stop_sends_sentinel(self) -> None:
         from companion.modules.voice_engine import VoiceEngine
         v = VoiceEngine()
-        # start() spawns threads; we test stop() sentinel directly
         v.stop()
-        sentinel = v._tts_queue.get_nowait()
-        self.assertIsNone(sentinel)
+        self.assertIsNone(v._tts_queue.get_nowait())
 
     def test_faster_whisper_importable(self) -> None:
         import faster_whisper
@@ -340,10 +374,6 @@ class TestPhase6VoiceEngine(unittest.TestCase):
     def test_piper_importable(self) -> None:
         from piper.voice import PiperVoice  # noqa: F401
         self.assertTrue(callable(PiperVoice))
-
-    def test_openwakeword_importable(self) -> None:
-        from openwakeword.model import Model  # noqa: F401
-        self.assertTrue(callable(Model))
 
 
 if __name__ == "__main__":

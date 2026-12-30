@@ -27,6 +27,13 @@
     "num_predict": 512,
     "temperature": 0.7
   },
+  "voice": {
+    "wake_phrase": "hey shubh",
+    "wake_window_sec": 2.0,
+    "record_seconds": 8,
+    "tts_enabled": true,
+    "whisper_model": "tiny"
+  },
   "privacy": {
     "screen_awareness_enabled": false,
     "memory_enabled": true,
