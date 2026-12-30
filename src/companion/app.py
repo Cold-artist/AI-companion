@@ -96,7 +96,9 @@ def run_gui(
             animation_layout.setContentsMargins(0, 0, 0, 0)
             animation_label = QLabel("Character state")
             animation_selector = QComboBox()
-            animation_selector.addItems(["Idle", "Walking"])
+            animation_selector.addItems(
+                ["Idle", "Walking", "Sitting", "Sleeping", "Waking", "Listening", "Talking"]
+            )
             animation_selector.currentTextChanged.connect(
                 lambda state: character_view.rootObject().setProperty("animationState", state.lower())
                 if character_view.rootObject() is not None
