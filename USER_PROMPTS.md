@@ -85,3 +85,52 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 **Requirement:** Every AI agent must proactively update `HANDOFF.md` (plus `USER_PROMPTS.md` / `TECHNICAL_DECISIONS.md` as needed), verify secret-free state, commit, and push **before** hitting zero tokens/context so work never breaks mid-task.
 **Action:** Added mandatory proactive low-token checkpoint rule to `AGENT_INSTRUCTIONS.md` Section 14 and pushed to `origin/main`.
+
+---
+
+## Entry 7 — 2026-12-30 (Proceed with PRD and Agent Instructions)
+
+**User Prompts (verbatim):**
+> ok start building
+>
+> do everything as mention in instrction and prd
+>
+> ok just start working on it man
+
+**Requirement:** Proceed with implementation according to the PRD and the project agent instructions. Maintain the one-task/one-phase-at-a-time workflow and stop at the required phase approval gates. The user delegated the Phase 2 rendering-stack decision.
+
+---
+
+## Entry 8 — 2026-12-30 (Movable Character)
+
+**User Prompt (verbatim):**
+> bro u should know that character is movable not just in same position u getting it and just complete this and move to enext phase according to prd
+
+**Requirement:** The desktop character must be movable rather than fixed. The user explicitly requested implementing this and progressing through the PRD phases in order. Dragging is listed in Phase 4; implement the requested movement behavior without skipping the intervening phase requirements.
+
+---
+
+## Entry 9 — 2026-12-30 (Advance Only When Current Phase Is Complete)
+
+**User Prompt (verbatim):**
+> ok if its done move to next phase
+
+**Requirement:** Advance to the next PRD phase only after the current phase is actually complete.
+
+---
+
+## Entry 10 — 2026-12-30 (Complete Phase 2 and Continue)
+
+**User Prompt (verbatim):**
+> sure do it and complete it
+
+**Requirement:** Finish the current authorized character integration work and continue to the next PRD phase once Phase 2 is complete.
+
+---
+
+## Entry 11 — 2026-12-30 (Continue Phase 3)
+
+**User Prompt (verbatim):**
+> sure go for it buddy
+
+**Requirement:** Continue the authorized Phase 3 animation work.

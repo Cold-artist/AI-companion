@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from companion import APP_NAME, APP_VERSION
+from companion.character_view import MODEL_PATH, create_character_view
 from companion.config import ConfigManager
 from companion.errors import install_exception_hook
 
@@ -23,6 +24,7 @@ def run_gui(
         from PySide6.QtGui import QCloseEvent, QFont
         from PySide6.QtWidgets import (
             QApplication,
+            QComboBox,
             QFrame,
             QLabel,
             QMainWindow,
@@ -72,7 +74,7 @@ def run_gui(
             title.setFont(title_font)
             layout.addWidget(title)
 
-            subtitle = QLabel(f"Version {app_version}  •  Phase 1: Project Foundation")
+            subtitle = QLabel(f"Version {app_version}  •  Phase 3: Character Animations")
             subtitle.setStyleSheet("color: #666666;")
             layout.addWidget(subtitle)
 
@@ -80,6 +82,29 @@ def run_gui(
             divider.setFrameShape(QFrame.Shape.HLine)
             divider.setFrameShadow(QFrame.Shadow.Sunken)
             layout.addWidget(divider)
+
+            character_view = create_character_view()
+            character_view.setMinimumHeight(250)
+            layout.addWidget(character_view, stretch=1)
+            if not MODEL_PATH.is_file():
+                logger.warning("3D character model is missing: %s", MODEL_PATH)
+            character_view.statusChanged.connect(
+                lambda: logger.info("Qt Quick 3D scene status: %s", character_view.status().name)
+            )
+            animation_controls = QWidget()
+            animation_layout = QVBoxLayout(animation_controls)
+            animation_layout.setContentsMargins(0, 0, 0, 0)
+            animation_label = QLabel("Character state")
+            animation_selector = QComboBox()
+            animation_selector.addItems(["Idle", "Walking"])
+            animation_selector.currentTextChanged.connect(
+                lambda state: character_view.rootObject().setProperty("animationState", state.lower())
+                if character_view.rootObject() is not None
+                else None
+            )
+            animation_layout.addWidget(animation_label)
+            animation_layout.addWidget(animation_selector)
+            layout.addWidget(animation_controls)
 
             ref_rel = config.get("character.reference_image", "")
             ref_path = config.resolve_path(ref_rel) if ref_rel else Path("")
@@ -96,7 +121,7 @@ def run_gui(
                 f"<b>Screen Awareness:</b> {screen_awareness}",
                 f"<b>User Config:</b> {config.user_path}",
                 f"<b>Log File:</b> {log_path}",
-                "<b>Status:</b> Foundation ready. 3D character, local AI, and desktop overlay will be added in later phases.",
+                "<b>Status:</b> Local 3D character preview with idle and walking states; later systems remain in later phases.",
             ]
             if config.warnings:
                 info_lines.append(

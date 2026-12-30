@@ -1,4 +1,4 @@
-# Phase 1 — Project Foundation (Zero-budget, LGPL v3)
-# PySide6-Essentials uses cp310-abi3 wheels (works on Python 3.14) and stays lightweight.
-# Add PySide6-Addons in Phase 2 only if QtWebEngine / Three.js rendering is chosen.
+# Phase 2 — Character Integration (zero-budget, Qt LGPL)
+# Qt Quick 3D is provided by PySide6-Addons; keep versions aligned with Essentials.
 PySide6-Essentials>=6.8,<7.0
+PySide6-Addons>=6.8,<7.0

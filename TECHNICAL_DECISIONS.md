@@ -69,3 +69,14 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Pre-Push Rule:** Before every `git push`, always stage explicit paths (never blind `git add .`), inspect `git status --short` / `git diff --cached`, and scan staged text files for API keys, tokens, private keys, and passwords.
 - **Initial Audit Result:** 18 tracked files scanned — zero secrets, tokens, keys, or runtime data files found.
 - **Consequences:** All future API keys (if any optional service is ever added), personal memory, logs, screenshots, and user configs must live in `.env` or `data/`/`logs/` (gitignored) and never be hardcoded.
+
+---
+
+## TD-007 — Phase 2 Native 3D Rendering Stack
+- **Date:** 2026-12-30
+- **Decision:** Use Blender for local character modeling/GLB export and Qt Quick 3D for native rendering inside the existing PySide6 desktop application.
+- **Reason:** Qt Quick 3D is designed to combine Qt Quick UI and spatial content in one renderer, avoiding a separate embedded browser runtime. Blender is free and supports a local asset workflow. The user delegated the stack choice by asking to proceed with the project instructions and PRD.
+- **Dependencies:** Add `PySide6-Addons` alongside `PySide6-Essentials`; both use the same version range. Installed `PySide6-Addons==6.12.1` in the isolated `.venv`.
+- **Environment:** Blender 5.3.1 was installed through the approved Windows package manager and verified by running its background Python export. Qt Quick 3D imports successfully in the project Python 3.14 environment.
+- **Validation:** The exported GLB was loaded with Qt Quick 3D `RuntimeLoader` (`loaded`) in a native render session with zero QML errors.
+- **Consequences:** Blender remains the source asset workflow; GLB is the runtime interchange format. Phase 2 is complete, and animation work proceeds separately under Phase 3.

@@ -3,15 +3,18 @@
 ---
 
 ### Project Status
-**Phase 1 — Project Foundation is COMPLETE, committed, and pushed to GitHub (`origin/main`).** Stopped cleanly before Phase 2 per user request so the next agent can pick up without partial work.
+**Phase 1 — Project Foundation and Phase 2 — Character Integration are COMPLETE. Phase 3 — Character Animations is ACTIVE.**
 
 ### Active Phase
-**Ready for Phase 2 — Character Integration** (NOT started yet; awaiting user's 3D stack confirmation).
+**Phase 3 — Character Animations** (idle sway and a selectable walking bob implemented; sitting/sleeping/waking/interaction states remain).
 
 ### Last Completed Task
-- Connected GitHub remote `https://github.com/Cold-artist/AI-companion.git` (merged remote `README.md`, pushed Phase 1).
-- Hardened `.gitignore` for secrets/keys/databases/media and audited all 18 tracked files (zero secrets found; `TD-006`).
-- Prepared clean handoff (`USER_PROMPTS.md` Entry 5 + `HANDOFF.md` updated) and pushed to `origin/main`.
+- Phase 2 model/reference/render integration completed with an editable Blender source and generated character GLB.
+- Qt Quick 3D `RuntimeLoader` integration verified: widget `Ready`, asset `loaded`, zero QML errors.
+- User-requested left-drag movement moves the host window; pointer-delta behavior was verified.
+- Phase 3: subtle looping idle sway and selectable walking bob added to the loaded model.
+- Blender 5.3.1 and PySide6-Addons 6.12.1 verified in the Python 3.14 environment.
+- All 6 existing foundation tests pass.
 
 ### Completed Features
 - Repository documentation foundation (`PRD.md`, `AGENT_INSTRUCTIONS.md`, `USER_PROMPTS.md`, `TECHNICAL_DECISIONS.md`, `HANDOFF.md`, `.gitignore`).
@@ -20,14 +23,14 @@
 - Config management (`config/default_config.json` + gitignored `data/config.json` overrides).
 - Rotating file + console logging (`logs/companion.log`).
 - Top-level exception hook (`companion.errors`).
-- Minimal PySide6 foundation desktop window displaying phase, offline-first mode, character reference status, screen-awareness default (`Off`), config path, and log path.
+- PySide6 desktop application with native Qt Quick 3D character preview and selectable idle/walking states.
 - Clean startup and shutdown lifecycle (`--no-gui` and `--smoke-test` modes).
 
 ### Current Working State
-- Running `.\.venv\Scripts\python.exe main.py` launches the Phase 1 desktop window (`520x380`), saves position on interactive close, and logs cleanly.
+- Running `.\.venv\Scripts\python.exe main.py` launches the desktop window (`520x599`), saves position on interactive close, and logs cleanly.
 - Running `.\.venv\Scripts\python.exe main.py --smoke-test` opens the window for 800 ms, verifies native Qt startup/close without overwriting `data/config.json`, and exits `0`.
 - Running `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` runs and passes all 6 tests.
-- No 3D character, overlay transparency, local AI, voice, memory, screen awareness, online research, or automation features are implemented yet (scheduled for Phases 2–12).
+- The model is a stylized procedural reconstruction with the reference's key silhouette, outfit, glasses, hair part, and waving pose; it is not a sculpt-level photoreal match. Phase 3 idle animation is present; walking/sitting/sleeping/waking and interaction states remain incomplete.
 
 ### Files Created
 - `.gitignore`
@@ -47,6 +50,10 @@
 - `src/companion/modules/__init__.py`
 - `tests/test_foundation.py`
 - `assets/character/reference/ai companion shubh.jpg` (705,320 bytes, JPEG)
+- `assets/character/create_character.py` (editable Blender source for initial model)
+- `assets/character/shubh_companion.glb` (initial exported 3D model)
+- `src/companion/character_view.py` (Qt Quick 3D widget setup)
+- `src/companion/ui/character_scene.qml` (native 3D scene and runtime GLB loader)
 
 ### Files Modified
 - `src/companion/app.py` (wired `install_exception_hook` with interactive dialog callback; skipped saving window position in `--smoke-test` mode).
@@ -67,27 +74,28 @@
 - **Passed:**
   - All 6 unit tests (`0.360s`, OK): default loading + reference check, deep merge + atomic save, corrupt JSON fallback, headless `--no-gui` exit `0`, logging write + handler dedup, exception hook logging + callback.
   - Offscreen smoke test (`exit 0`).
-  - Native Windows Qt GUI smoke test (`520x380`, `exit 0`, clean close).
+  - Native Windows Qt GUI smoke test (`520x599`, `exit 0`, clean close).
+  - Native Qt Quick 3D loader test: `Ready`, `loaded`, zero QML errors.
+  - Drag-handler pointer-delta test: host window moved by expected coordinates.
+  - Walking-state QML test: state switch completed with zero QML errors.
 - **Failed:** None.
-- **Untested:** Interactive click of "Exit Cleanly" button and real close-event saving to `data/config.json` (unit test covers `ConfigManager.save()`, and `--smoke-test` intentionally skips saving position); future-phase packages on Python 3.14.0.
+- **Untested:** Full end-to-end visual walk-cycle quality and direct user interaction on the desktop; current walking motion is a subtle bob, not a rigged gait.
 
 ### Known Issues
 1. **Future-phase Python 3.14.0 wheel compatibility:** `PySide6-Essentials` works cleanly via `abi3` wheels, but later ML/audio/CV dependencies (Phases 6, 8–11) still need checking when reached.
 2. **Reference image extension mismatch:** PRD mentions `ai companion shubh.webp`, whereas the uploaded image is JPEG (`ai companion shubh.jpg`). Preserved unmodified as `.jpg` (`TD-002`).
-3. **Phase 2/5 external tools not installed:** `blender` (Phase 2/3) and `ollama` (Phase 5) were not found in `PATH` or default install folders.
+3. **Phase 3 animation scope:** Current idle/walking states animate the model root; natural limb gait and other listed states are still to be implemented.
 
 ### Incomplete Work
-- Phase 1 has no incomplete tasks.
-- Phases 2–13 have not started (awaiting user approval).
+- Phase 1 and Phase 2 are complete.
+- Phase 3 is active; remaining tasks are listed above.
 
 ### Next Task
-**Start Phase 2 — Character Integration** (user gave go-ahead, pending confirmation of 3D modeling & rendering pipeline before installing heavy tools):
-- Confirm 3D asset workflow (Blender + free image-to-3D/rigging vs alternative) and local rendering stack (Three.js via `PySide6-Addons`/QtWebEngine vs native Qt/OpenGL).
-- Preserve `assets/character/reference/ai companion shubh.jpg` as the visual source of truth.
+**Continue Phase 3 — Character Animations:** improve walking into a more natural cycle, then implement sitting, sleeping, waking, and basic expression/talking/listening states one at a time. User explicitly requests movement; current drag handler moves the host window and should be integrated into the final transparent overlay during Phase 4.
 
 ### Important Notes
 - Remote: `origin` → `https://github.com/Cold-artist/AI-companion.git` (**Public** repo, `main` tracking `origin/main`).
 - **Pre-push safety rule (`TD-006`):** Never run blind `git add .`; inspect `git status` and scan staged files for secrets/data before every push. `.gitignore` blocks `data/`, `logs/`, `screenshots/`, `captures/`, `recordings/`, `backups/`, `*.db`, `*.sqlite*`, `.env*`, `secrets.*`, `credentials.json`, `*.pem`, `*.key`, and `*api_key*`.
 - Use `.\.venv\Scripts\python.exe` to run the app and tests.
 - Runtime folders `data/` and `logs/` are gitignored.
-- Do NOT start Phase 3+ until Phase 2 completes and the user approves.
+- Do NOT start Phase 4 until Phase 3 is complete and the user approves.
