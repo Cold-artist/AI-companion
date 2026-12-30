@@ -215,3 +215,12 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > go for it man
 
 **Requirement:** Continue the active Phase 3 animation work.
+
+---
+
+## Entry 21 — 2026-12-30 (Continue Gait Refinement)
+
+**User Prompt (verbatim):**
+> go for it man
+
+**Requirement:** Continue the authorized Phase 3 gait-refinement task.

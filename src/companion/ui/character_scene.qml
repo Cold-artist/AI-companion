@@ -106,24 +106,24 @@ Rectangle {
                 running: sceneRoot.animationState === "walking"
                 loops: Animation.Infinite
                 ParallelAnimation {
-                    NumberAnimation { target: activeCharacter; property: "position.x"; from: -0.055; to: 0.055; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: activeCharacter; property: "position.y"; from: 0; to: 0.075; duration: 250; easing.type: Easing.OutQuad }
-                    NumberAnimation { target: activeCharacter; property: "eulerRotation.x"; from: -2; to: 2; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: -1.5; to: 1.5; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: -20; to: 20; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: 20; to: -20; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: -12; to: 12; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: 3; to: -3; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "position.x"; from: -0.06; to: 0.06; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "position.y"; from: 0; to: 0.09; duration: 320; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: activeCharacter; property: "eulerRotation.x"; from: -2.5; to: 2.5; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: -2; to: 2; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: -28; to: 28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: 28; to: -28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: -15; to: 15; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: 4; to: -4; duration: 320; easing.type: Easing.InOutSine }
                 }
                 ParallelAnimation {
-                    NumberAnimation { target: activeCharacter; property: "position.x"; from: 0.055; to: -0.055; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: activeCharacter; property: "position.y"; from: 0.075; to: 0; duration: 250; easing.type: Easing.InQuad }
-                    NumberAnimation { target: activeCharacter; property: "eulerRotation.x"; from: 2; to: -2; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: 1.5; to: -1.5; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: 20; to: -20; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: -20; to: 20; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: 12; to: -12; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: -3; to: 3; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "position.x"; from: 0.06; to: -0.06; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "position.y"; from: 0.09; to: 0; duration: 320; easing.type: Easing.InQuad }
+                    NumberAnimation { target: activeCharacter; property: "eulerRotation.x"; from: 2.5; to: -2.5; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: 2; to: -2; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: 28; to: -28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: -28; to: 28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: 15; to: -15; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: -4; to: 4; duration: 320; easing.type: Easing.InOutSine }
                 }
             }
 

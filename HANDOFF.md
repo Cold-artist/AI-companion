@@ -12,6 +12,7 @@
 - Captured native Walking/Talking previews and traced the giant flattened shape to the always-visible oversized QML mouth overlay, not Balsam or mesh scale.
 - Fixed mouth overlay visibility and reduced its 3D scale; Balsam is restored as default and full character is visible in both captures.
 - Balsam reports `Ready`/`loaded`, zero QML errors; app smoke test and all 6 existing tests pass.
+- Tuned the Walking cycle to 320 ms per half-step with 28-degree leg swing, 15-degree lower-arm counter-swing, restrained wave-arm motion, and clearer body weight shift. Native frame captures show alternating leg positions.
 - Added reproducible leg pivots in `assets/character/convert_for_qt.py`. It groups each trouser leg, sneaker, sole, and laces around a hip pivot while preserving world positions.
 - Updated the QML walking cycle to swing the left/right leg pivots in opposition, alongside the existing body shift/rock.
 - Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
@@ -38,7 +39,7 @@
 
 ## Exact Next Task
 
-Continue Phase 3 only. Adjust arm/leg gait amplitude and timing based on native captures. Then refine sitting/sleeping poses and add basic eye/brow expressions. Keep RuntimeLoader fallback, all state selector options, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Refine sitting/sleeping/waking poses and add basic eye/brow expressions. Walking now has alternating pivot-driven limb motion; keep visually checking it if amplitude/timing changes. Keep RuntimeLoader fallback, all state selector options, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
