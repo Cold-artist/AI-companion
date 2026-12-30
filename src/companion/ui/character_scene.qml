@@ -16,6 +16,8 @@ Rectangle {
             character.position = Qt.vector3d(0, 0, 0)
             character.eulerRotation = Qt.vector3d(0, 0, 0)
             character.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+            character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
         } else if (animationState === "sitting") {
             character.position = Qt.vector3d(0, -0.42, 0)
             character.eulerRotation = Qt.vector3d(0, 0, 8)
@@ -97,12 +99,16 @@ Rectangle {
                     NumberAnimation { target: character; property: "position.y"; from: 0; to: 0.075; duration: 250; easing.type: Easing.OutQuad }
                     NumberAnimation { target: character; property: "eulerRotation.x"; from: -2; to: 2; duration: 250; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character; property: "eulerRotation.z"; from: -1.5; to: 1.5; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: -20; to: 20; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: 20; to: -20; duration: 250; easing.type: Easing.InOutSine }
                 }
                 ParallelAnimation {
                     NumberAnimation { target: character; property: "position.x"; from: 0.055; to: -0.055; duration: 250; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character; property: "position.y"; from: 0.075; to: 0; duration: 250; easing.type: Easing.InQuad }
                     NumberAnimation { target: character; property: "eulerRotation.x"; from: 2; to: -2; duration: 250; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character; property: "eulerRotation.z"; from: 1.5; to: -1.5; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: 20; to: -20; duration: 250; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: -20; to: 20; duration: 250; easing.type: Easing.InOutSine }
                 }
             }
 

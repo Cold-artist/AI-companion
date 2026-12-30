@@ -4,6 +4,8 @@ import QtQuick3D
 Node {
     id: root
     objectName: "Root"
+    property alias leftLegPivotNode: leftLegPivot
+    property alias rightLegPivotNode: rightLegPivot
 
     // Resources
     PrincipledMaterial {
@@ -298,60 +300,70 @@ Node {
                 zipper_material
             ]
         }
-        Model {
-            id: left_lace_1
-            objectName: "left lace 1"
-            position: Qt.vector3d(-0.2, 0.34, 0.3)
-            source: "meshes/cube_003_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: left_lace_2
-            objectName: "left lace 2"
-            position: Qt.vector3d(-0.2, 0.34, 0.18)
-            source: "meshes/cube_004_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: left_lace_3
-            objectName: "left lace 3"
-            position: Qt.vector3d(-0.2, 0.34, 0.06)
-            source: "meshes/cube_005_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: left_sneaker
-            objectName: "left sneaker"
-            position: Qt.vector3d(-0.2, 0.23, 0.02)
-            source: "meshes/cube_002_mesh.mesh"
-            materials: [
-                black_sneakers_material
-            ]
-        }
-        Model {
-            id: left_sneaker_sole
-            objectName: "left sneaker sole"
-            position: Qt.vector3d(-0.2, 0.12, 0.03)
-            source: "meshes/cube_001_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: left_trouser_leg
-            objectName: "left trouser leg"
-            position: Qt.vector3d(-0.2, 0.91, 0)
-            scale: Qt.vector3d(0.19, 0.72, 0.23)
-            source: "meshes/sphere_mesh.mesh"
-            materials: [
-                light_grey_sweatpants_material
-            ]
+
+
+
+
+
+        Node {
+            id: leftLegPivot
+            objectName: "leftLegPivot"
+            position: Qt.vector3d(-0.2, 1.5, 0.0)
+            Model {
+                id: left_trouser_leg
+                objectName: "left trouser leg"
+                position: Qt.vector3d(0, -0.59, 0)
+                scale: Qt.vector3d(0.19, 0.72, 0.23)
+                source: "meshes/sphere_mesh.mesh"
+                materials: [
+                    light_grey_sweatpants_material
+                ]
+            }
+            Model {
+                id: left_sneaker
+                objectName: "left sneaker"
+                position: Qt.vector3d(0, -1.27, 0.02)
+                source: "meshes/cube_002_mesh.mesh"
+                materials: [
+                    black_sneakers_material
+                ]
+            }
+            Model {
+                id: left_sneaker_sole
+                objectName: "left sneaker sole"
+                position: Qt.vector3d(0, -1.38, 0.03)
+                source: "meshes/cube_001_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: left_lace_1
+                objectName: "left lace 1"
+                position: Qt.vector3d(0, -1.16, 0.3)
+                source: "meshes/cube_003_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: left_lace_2
+                objectName: "left lace 2"
+                position: Qt.vector3d(0, -1.16, 0.18)
+                source: "meshes/cube_004_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: left_lace_3
+                objectName: "left lace 3"
+                position: Qt.vector3d(0, -1.16, 0.06)
+                source: "meshes/cube_005_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
         }
         Model {
             id: lower_forearm
@@ -476,60 +488,70 @@ Node {
                 subtle_jacket_details_material
             ]
         }
-        Model {
-            id: right_lace_1
-            objectName: "right lace 1"
-            position: Qt.vector3d(0.2, 0.34, 0.3)
-            source: "meshes/cube_008_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: right_lace_2
-            objectName: "right lace 2"
-            position: Qt.vector3d(0.2, 0.34, 0.18)
-            source: "meshes/cube_009_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: right_lace_3
-            objectName: "right lace 3"
-            position: Qt.vector3d(0.2, 0.34, 0.06)
-            source: "meshes/cube_010_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: right_sneaker
-            objectName: "right sneaker"
-            position: Qt.vector3d(0.2, 0.23, 0.02)
-            source: "meshes/cube_007_mesh.mesh"
-            materials: [
-                black_sneakers_material
-            ]
-        }
-        Model {
-            id: right_sneaker_sole
-            objectName: "right sneaker sole"
-            position: Qt.vector3d(0.2, 0.12, 0.03)
-            source: "meshes/cube_006_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: right_trouser_leg
-            objectName: "right trouser leg"
-            position: Qt.vector3d(0.2, 0.91, 0)
-            scale: Qt.vector3d(0.19, 0.72, 0.23)
-            source: "meshes/sphere_001_mesh.mesh"
-            materials: [
-                light_grey_sweatpants_material
-            ]
+
+
+
+
+
+        Node {
+            id: rightLegPivot
+            objectName: "rightLegPivot"
+            position: Qt.vector3d(0.2, 1.5, 0.0)
+            Model {
+                id: right_trouser_leg
+                objectName: "right trouser leg"
+                position: Qt.vector3d(0, -0.59, 0)
+                scale: Qt.vector3d(0.19, 0.72, 0.23)
+                source: "meshes/sphere_001_mesh.mesh"
+                materials: [
+                    light_grey_sweatpants_material
+                ]
+            }
+            Model {
+                id: right_sneaker
+                objectName: "right sneaker"
+                position: Qt.vector3d(0, -1.27, 0.02)
+                source: "meshes/cube_007_mesh.mesh"
+                materials: [
+                    black_sneakers_material
+                ]
+            }
+            Model {
+                id: right_sneaker_sole
+                objectName: "right sneaker sole"
+                position: Qt.vector3d(0, -1.38, 0.03)
+                source: "meshes/cube_006_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: right_lace_1
+                objectName: "right lace 1"
+                position: Qt.vector3d(0, -1.16, 0.3)
+                source: "meshes/cube_008_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: right_lace_2
+                objectName: "right lace 2"
+                position: Qt.vector3d(0, -1.16, 0.18)
+                source: "meshes/cube_009_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+            Model {
+                id: right_lace_3
+                objectName: "right lace 3"
+                position: Qt.vector3d(0, -1.16, 0.06)
+                source: "meshes/cube_010_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
         }
         Model {
             id: sunglasses_bridge

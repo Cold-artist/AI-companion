@@ -188,3 +188,12 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > move to next step
 
 **Requirement:** Continue the next focused Phase 3 task.
+
+---
+
+## Entry 18 — 2026-12-30 (Build the Next Animation Step)
+
+**User Prompt (verbatim):**
+> sure buddy lets do it
+
+**Requirement:** Continue the Phase 3 limb-pivot and walk-cycle implementation.
