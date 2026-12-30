@@ -251,3 +251,17 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Phase 13: improved character framing (scale 0.95, camera z=10.5), lowered antialiasing to Medium, added `ai.keep_alive` (5m), added stability/regression tests.
 - Restarted app; log clean (Piper loaded, Whisper loaded, wake word listening, behaviour greeting). Screenshot confirms character visible and larger.
 - 109/109 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-018). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 39 — 2026-12-30 (Character likeness fix, chat/TTS check, next-phase polish)
+
+**User Prompt (verbatim):** `bro i want everything as prd prfect also this one comapnion can talk and also dont respond and its not looking like what i give the pic man also go for netx phase`
+
+**Requirement:** Make everything PRD-perfect. Fix companion talking/responding issue. Make character look like the supplied reference image. Continue with the next phase.
+
+**Action:**
+- Verified text chat replies via live ChatPanel + qwen2.5:3b test. Added chat auto-open/raise on voice listening, transcript, and AI responses so spoken replies show on screen; Piper TTS was fixed in Phase 13 so speech works.
+- Rebuilt the 3D character (Blender script v2) to match the reference: chibi proportions, wavy center-parted dark hair, black rectangular sunglasses, smile, bomber jacket over hoodie, grey baggy sweatpants with drawstring and white swoosh, black-white sneakers, waving right hand, left hand in pocket. Fixed `convert_for_qt.py` for zero-position Balsam meshes and updated pivots. Regenerated 110 mesh assets. Updated QML camera/scale/mouth/brow positions.
+- Post-phase polish (all 13 PRD phases were already complete): mouse-gaze (`lookYaw`/`lookPitch` + cursor timer), memory viewer dialog in tray/context menus, QML idle sway cleanup.
+- 110/110 tests pass. Restarted app; log clean; desktop screenshot confirms the new character on screen. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-019). Committed and pushed to `origin/main`.

@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After Phase 13 completion — Optimisation & Stability (all 13 phases complete)
-**Next agent starts here:** All phases complete — no next phase. Optional polish / user acceptance review.
+**Last updated:** After post-Phase-13 polish — character likeness v2, mouse gaze, memory viewer (all 13 phases complete)
+**Next agent starts here:** All 13 phases complete plus polish. No further PRD phase exists. Optional next: user acceptance review / further polish requests.
 
 ---
 
@@ -37,6 +37,7 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
+- **Post-Phase-13 polish (TD-019)** — 3D character rebuilt to match the reference (chibi big head, wavy center-parted hair, black sunglasses, smile, bomber jacket over hoodie, grey sweatpants with white swoosh, black-white sneakers, waving hand, hand in pocket) — 110 Balsam meshes. Mouse-gaze added (character turns toward cursor). Memory viewer dialog added to tray/context menus (view/delete memories). Chat window auto-opens on voice input and replies. Live chat reply with `qwen2.5:3b` verified.
 - **Stability fixes (Phase 13)** — Piper TTS loads and speaks again with piper-tts 1.9.3 (`download_voice` + `PiperVoice.load` + `synthesize()`); character framing improved (scale 0.95, camera z=10.5); GPU antialiasing set to Medium; `ai.keep_alive` config (default 5m) passed to Ollama; TTS voice downloaded to `data/piper_models/`. Verified by running the app and checking a desktop screenshot: character visible and larger, log clean with Piper loaded.
 - **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned/sleepy), sleeps after 5 min idle and wakes on interaction, occasional idle posture changes, reacts to app activity (sitting for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
 - **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
@@ -103,9 +104,10 @@ AI companion/
 ├── config/default_config.json               Default config
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
-│   ├── app.py                               Main window, tray, Phase 4-13 wiring
+│   ├── app.py                               Main window, tray, Phase 4-13 wiring + polish
 │   ├── character_view.py                    Qt Quick 3D widget + drag
 │   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
+│   ├── memory_panel.py                      Memory viewer dialog
 │   ├── config.py                            Config load/save/merge
 │   ├── errors.py                            Exception hook
 │   ├── logging_setup.py                     Rotating file + console logging
@@ -119,7 +121,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 109 tests (Phases 1-13, all pass)
+├── tests/test_foundation.py                 110 tests (Phases 1-13 + polish, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -166,7 +168,7 @@ AI companion/
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
 2. Wait for user approval, all phases are complete; wait for user requests. Do not skip phases.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 109 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 110 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -189,4 +191,4 @@ AI companion/
 | Automation GUI menu/dialogs not visually checked | Low | Unit tests + live checks only. |
 | Behaviour engine GUI animation wiring not visually checked | Low | State/expression changes use a thread-safe signal bridge. |
 | Long-running soak test not measured | Info | Unit stability runs only (300 behaviour ticks, 150 memory rows). |
-| No mouse-gaze / look-at-mouse behaviour | Low | QML has no gaze property yet; Phase 13. |
+| Mouse gaze is a simple body-yaw/pitch, not eye tracking | Low | Added in TD-019; uses `lookYaw`/`lookPitch`. |

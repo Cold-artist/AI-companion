@@ -550,15 +550,53 @@ def run_gui(
             chat.show()
             chat.raise_()
             chat.activateWindow()
+        # Memory viewer (PRD interaction menu: View memory)
+        memory_dialog = None
+
+        def _open_memory() -> None:
+            nonlocal memory_dialog
+            if memory_dialog is None:
+                from companion.memory_panel import MemoryDialog
+                memory_dialog = MemoryDialog(memory, window)
+            memory_dialog.refresh()
+            memory_dialog.show()
+            memory_dialog.raise_()
+            memory_dialog.activateWindow()
+
+        # Mouse gaze (PRD §11.2 look towards the mouse)
+        from PySide6.QtGui import QCursor
+
+        def _update_gaze() -> None:
+            root = window.character_view.rootObject()
+            if root is None:
+                return
+            cursor = QCursor.pos()
+            center = window.frameGeometry().center()
+            screen = window.screen()
+            sw = screen.geometry().width() if screen is not None else 1920
+            sh = screen.geometry().height() if screen is not None else 1080
+            dx = max(-1.0, min(1.0, (cursor.x() - center.x()) / max(sw * 0.45, 1.0)))
+            dy = max(-1.0, min(1.0, (cursor.y() - center.y()) / max(sh * 0.45, 1.0)))
+            root.setProperty("lookYaw", dx * 16.0)
+            root.setProperty("lookPitch", -dy * 8.0)
+
+        gaze_timer = QTimer(window)
+        gaze_timer.timeout.connect(_update_gaze)
+        gaze_timer.start(120)
+
         # Add "Open chat" to tray menu (insert before the separator before Exit)
         open_chat_action = QAction("Open chat", tray_menu)
         open_chat_action.triggered.connect(_open_chat)
+        memory_action = QAction("View memory", tray_menu)
+        memory_action.triggered.connect(_open_memory)
         # Insert at position 0 (top of tray menu)
         first_action = tray_menu.actions()[0] if tray_menu.actions() else None
         if first_action:
             tray_menu.insertAction(first_action, open_chat_action)
+            tray_menu.insertAction(first_action, memory_action)
         else:
             tray_menu.addAction(open_chat_action)
+            tray_menu.addAction(memory_action)
 
         # Patch context menu to include "Open chat" — override method on window
         _original_context_menu = window._show_context_menu
@@ -568,6 +606,7 @@ def run_gui(
             menu = QMenu(window)
             # Open chat at top
             menu.addAction("Open chat", _open_chat)
+            menu.addAction("View memory", _open_memory)
 
             # Phase 9 — Screen awareness menu items
             def _analyse_screen_from_menu() -> None:

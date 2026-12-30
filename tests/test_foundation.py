@@ -1161,9 +1161,33 @@ class TestPhase13StabilityOptimisation(unittest.TestCase):
 
     def test_qml_view_framing_values(self) -> None:
         scene = (PROJECT_ROOT / "src" / "companion" / "ui" / "character_scene.qml").read_text(encoding="utf-8")
-        self.assertIn("Qt.vector3d(0, 2.0, 10.5)", scene)
-        self.assertIn("Qt.vector3d(0.95, 0.95, 0.95)", scene)
+        self.assertIn("Qt.vector3d(0, 2.5, 10.5)", scene)
+        self.assertIn("Qt.vector3d(0.82, 0.82, 0.82)", scene)
         self.assertIn("SceneEnvironment.Medium", scene)
+        # Mouse gaze properties (PRD §11.2)
+        self.assertIn("property real lookYaw", scene)
+        self.assertIn("property real lookPitch", scene)
+
+    def test_memory_dialog_lists_and_deletes(self) -> None:
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        _app = QApplication.instance() or QApplication(sys.argv)
+        from companion.memory_panel import MemoryDialog
+        from companion.modules.memory_engine import MemoryEngine
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            mem = MemoryEngine(db_path=Path(tmp) / "m.db")
+            mem.start()
+            mem.set_memory("personal", "name", "Shubh", pinned=True)
+            dlg = MemoryDialog(mem)
+            self.assertEqual(dlg._list.count(), 1)
+            self.assertIn("Shubh", dlg._list.item(0).text())
+            dlg._list.selectAll()
+            dlg._delete_selected()
+            self.assertEqual(mem.list_memory(), [])
+            mem.stop()
+            dlg.deleteLater()
 
     def test_behaviour_engine_long_run_is_stable(self) -> None:
         from companion.modules.behaviour_engine import BehaviourEngine

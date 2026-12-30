@@ -14,7 +14,24 @@ Rectangle {
         : (runtimeCharacter.status === RuntimeLoader.Success
             ? "loaded"
             : (runtimeCharacter.status === RuntimeLoader.Error ? runtimeCharacter.errorString : "loading"))
+    // Mouse gaze (PRD §11.2 look towards the mouse), set by the app timer
+    property real lookYaw: 0
+    property real lookPitch: 0
     color: "transparent"
+
+    onLookYawChanged: {
+        if (!sceneRoot.useBalsamComponent) return
+        if (animationState === "sleeping" || animationState === "waking"
+                || animationState === "walking") return
+        character.eulerRotation.y = lookYaw
+    }
+
+    onLookPitchChanged: {
+        if (!sceneRoot.useBalsamComponent) return
+        if (animationState === "sleeping" || animationState === "waking"
+                || animationState === "walking") return
+        character.eulerRotation.x = lookPitch
+    }
 
     onAnimationStateChanged: {
         if (sceneRoot.useBalsamComponent)
@@ -23,7 +40,7 @@ Rectangle {
                 || animationState === "listening" || animationState === "talking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 0)
-            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
+            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -33,9 +50,9 @@ Rectangle {
                 character.raisedArmPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
             }
         } else if (animationState === "sitting") {
-            activeCharacter.position = Qt.vector3d(0, -0.18, 0)
+            activeCharacter.position = Qt.vector3d(0, -0.50, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 0)
-            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
+            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(45, 0, -12)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(35, 0, 12)
@@ -45,7 +62,7 @@ Rectangle {
         } else if (animationState === "sleeping") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
-            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
+            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -55,7 +72,7 @@ Rectangle {
         } else if (animationState === "waking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
-            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
+            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -81,8 +98,8 @@ Rectangle {
         }
         character.leftBrowPivotNode.eulerRotation = Qt.vector3d(0, 0, leftAngle)
         character.rightBrowPivotNode.eulerRotation = Qt.vector3d(0, 0, rightAngle)
-        character.leftBrowPivotNode.position = Qt.vector3d(-0.15, expressionState === "curious" ? 3.49 : 3.46, 0.29)
-        character.rightBrowPivotNode.position = Qt.vector3d(0.15, 3.46, 0.29)
+        character.leftBrowPivotNode.position = Qt.vector3d(-0.29, expressionState === "curious" ? 4.98 : 4.94, 0.50)
+        character.rightBrowPivotNode.position = Qt.vector3d(0.29, 4.94, 0.50)
         var eyeHeight = expressionState === "sleepy" ? 0.12
             : (expressionState === "concerned" ? 0.72 : (expressionState === "happy" ? 0.82 : 1.0))
         character.leftEyePivotNode.scale = Qt.vector3d(1, eyeHeight, 1)
@@ -121,7 +138,7 @@ Rectangle {
         PerspectiveCamera {
             id: camera
             objectName: "previewCamera"
-            position: Qt.vector3d(0, 2.0, 10.5)
+            position: Qt.vector3d(0, 2.5, 10.5)
             clipNear: 0.1
             clipFar: 100
             fieldOfView: 32
@@ -140,7 +157,7 @@ Rectangle {
             id: character
             objectName: "balsamCharacter"
             visible: sceneRoot.useBalsamComponent
-            scale: Qt.vector3d(0.95, 0.95, 0.95)
+            scale: Qt.vector3d(0.82, 0.82, 0.82)
 
             Behavior on position { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
             Behavior on eulerRotation { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
@@ -149,20 +166,13 @@ Rectangle {
             Model {
                 id: expressionMouth
                 source: "#Sphere"
-                position: Qt.vector3d(0, 3.02, 0.385)
+                position: Qt.vector3d(0, 4.25, 0.54)
                 scale: Qt.vector3d(0.0011, sceneRoot.animationState === "talking" ? 0.00075 : 0.00018, 0.00025)
                 materials: PrincipledMaterial {
                     baseColor: "#321c18"
                     roughness: 0.8
                 }
                 Behavior on scale { Vector3dAnimation { duration: 180; easing.type: Easing.InOutSine } }
-            }
-
-            SequentialAnimation {
-                running: sceneRoot.useBalsamComponent && sceneRoot.animationState === "idle"
-                loops: Animation.Infinite
-                NumberAnimation { target: character; property: "eulerRotation.y"; from: -2; to: 2; duration: 1800; easing.type: Easing.InOutSine }
-                NumberAnimation { target: character; property: "eulerRotation.y"; from: 2; to: -2; duration: 1800; easing.type: Easing.InOutSine }
             }
 
             SequentialAnimation {
@@ -203,14 +213,6 @@ Rectangle {
                 ScriptAction { script: sceneRoot.animationState = "idle" }
             }
 
-            SequentialAnimation {
-                running: sceneRoot.useBalsamComponent && (sceneRoot.animationState === "listening"
-                    || sceneRoot.animationState === "talking"
-                )
-                loops: Animation.Infinite
-                NumberAnimation { target: character; property: "eulerRotation.y"; from: -1.5; to: 1.5; duration: 700; easing.type: Easing.InOutSine }
-                NumberAnimation { target: character; property: "eulerRotation.y"; from: 1.5; to: -1.5; duration: 700; easing.type: Easing.InOutSine }
-            }
         }
 
         // Keep direct GLB loading available until the generated component is
@@ -220,12 +222,12 @@ Rectangle {
             objectName: "characterRuntimeLoader"
             visible: !sceneRoot.useBalsamComponent
             source: characterModelUrl
-            scale: Qt.vector3d(0.95, 0.95, 0.95)
+            scale: Qt.vector3d(0.82, 0.82, 0.82)
 
             Model {
                 source: "#Sphere"
                 visible: sceneRoot.animationState === "talking"
-                position: Qt.vector3d(0, 3.02, 0.385)
+                position: Qt.vector3d(0, 4.25, 0.54)
                 scale: Qt.vector3d(0.0011, sceneRoot.animationState === "talking" ? 0.00075 : 0.00018, 0.00025)
                 materials: PrincipledMaterial { baseColor: "#321c18"; roughness: 0.8 }
                 Behavior on scale { Vector3dAnimation { duration: 180; easing.type: Easing.InOutSine } }

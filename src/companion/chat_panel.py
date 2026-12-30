@@ -324,8 +324,16 @@ class ChatPanel(QWidget):
 
         self._brain.send_message(text, callback=_callback)
 
+    def _bring_to_front(self) -> None:
+        """Show and raise the chat window (used for voice/AI replies)."""
+        if not self.isVisible():
+            self.show()
+        self.raise_()
+        self.activateWindow()
+
     @Slot(str, str)
     def _on_response(self, text: str, error: str) -> None:
+        self._bring_to_front()
         self._set_ui_thinking(False)
         if error:
             self._add_bubble(f"⚠ {error}", "error")
@@ -563,6 +571,7 @@ class ChatPanel(QWidget):
     @Slot(str)
     def _on_transcript(self, text: str) -> None:
         """STT finished — treat transcript as typed input."""
+        self._bring_to_front()
         if self.on_user_activity is not None:
             try:
                 self.on_user_activity()
@@ -576,6 +585,7 @@ class ChatPanel(QWidget):
 
     @Slot()
     def _on_listening_started(self) -> None:
+        self._bring_to_front()
         self._mic_btn.setText("⏺")
         self._mic_btn.setEnabled(True)
         self.animation_state_changed.emit("listening")

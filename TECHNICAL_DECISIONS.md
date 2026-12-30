@@ -209,3 +209,15 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Startup/threading:** model loads, wake-word detection delay, and behaviour loops stay in background daemon threads; shutdown stops behaviour, reminders, voice, screen, awareness, memory, brain.
 - **Tests:** 8 new tests in `TestPhase13StabilityOptimisation` (TTS helper API, no old Piper calls, keep_alive config, QML pivot aliases exist, framing values, 300 behaviour ticks stable, 150-message memory run, offline calculator/behaviour). Total 109/109 pass.
 - **Still open:** gaze/look-at-mouse is not implemented (QML has no gaze property). Long-running soak beyond the 300-tick unit run was not measured.
+
+---
+
+## TD-019 — Post-Phase Polish: Character Likeness v2, Mouse Gaze, Memory Viewer (implemented)
+- **Date:** 2026-12-30
+- **Character model v2:** rewrote `assets/character/create_character.py` to match the reference image much better: chibi proportions with oversized head (head ~1.3 wide vs body 1.3), voluminous center-parted wavy dark hair built from multiple Bezier lock curves, thick black rectangular sunglasses with dark lenses and visible eyes/glints, friendly closed-mouth smile, small nose, subtle cheek colour, charcoal bomber jacket over dark hoodie with collar, zipper, chest patch, pockets and ribbed cuffs, light-grey baggy sweatpants with drawstring, ankle cuffs and a white swoosh on the character's left thigh, black/white low-top sneakers with white toe box, tongue, laces and side flash, waving right hand with fingers, left hand in pocket. 110 mesh assets regenerated via Balsam.
+- **Converter fix:** `convert_for_qt.py` now handles Balsam models with no explicit `position` (curves exported as meshes at origin) by using (0,0,0) and inserting a computed position line. Pivot groups updated to new coordinates (legs, knees, arms, brows, eyes, seat) and new part names (sneakers, laces, cuffs, shoulders, fingers, curtain, swoosh).
+- **Scene/QML updates:** camera (0, 2.5, 10.5), scale 0.82, sitting offset -0.50, mouth position (0, 4.25, 0.54), brow positions (-0.29, 4.94, 0.50)/(0.29, 4.94, 0.50).
+- **Mouse gaze (PRD §11.2):** QML properties `lookYaw`/`lookPitch` rotate the character toward the cursor; app.py polls cursor position every 120 ms and sets yaw ±16°, pitch ±8°. Idle/listening sway animations on `eulerRotation.y` removed so gaze is not fought.
+- **Memory viewer (PRD interaction menu "View memory"):** new `src/companion/memory_panel.py` (`MemoryDialog`) lists items, shows pinned marker, supports delete selected and clear all (with confirm dialog). Opened from tray and right-click menus.
+- **Chat visibility on voice:** ChatPanel `_bring_to_front()` shows/raises the chat window on listening start, transcript, and AI response, so spoken interactions show the reply text.
+- **Verification:** 110/110 tests pass. Live text chat test: `qwen2.5:3b` replied through ChatPanel. App restarted; log clean (Ollama, Piper TTS, Whisper, wake word, behaviour greeting); desktop screenshot confirms the new character renders on the overlay. Preview render at `data/character_preview.png`.

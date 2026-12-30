@@ -32,18 +32,28 @@ def extract_block(text: str, model_id: str) -> tuple[int, int, str]:
 
 def attach_leg_pivots(qml_path: Path) -> None:
     text = qml_path.read_text(encoding="utf-8")
+    left_foot = [
+        "left_lower_trouser", "left_ankle_cuff", "left_sneaker", "left_sneaker_sole",
+        "left_sneaker_toe", "left_sneaker_tongue", "left_sneaker_flash",
+        "left_lace_1", "left_lace_2", "left_lace_3",
+    ]
+    right_foot = [
+        "right_lower_trouser", "right_ankle_cuff", "right_sneaker", "right_sneaker_sole",
+        "right_sneaker_toe", "right_sneaker_tongue", "right_sneaker_flash",
+        "right_lace_1", "right_lace_2", "right_lace_3",
+    ]
     groups = {
-        "leftLegPivot": {"position": (-0.2, 1.50, 0.0), "parent": None, "models": ["left_upper_trouser"]},
-        "leftKneePivot": {"position": (-0.2, 0.75, 0.0), "parent": "leftLegPivot", "models": ["left_lower_trouser", "left_sneaker", "left_sneaker_sole", "left_lace_1", "left_lace_2", "left_lace_3"]},
-        "rightLegPivot": {"position": (0.2, 1.50, 0.0), "parent": None, "models": ["right_upper_trouser"]},
-        "rightKneePivot": {"position": (0.2, 0.75, 0.0), "parent": "rightLegPivot", "models": ["right_lower_trouser", "right_sneaker", "right_sneaker_sole", "right_lace_1", "right_lace_2", "right_lace_3"]},
-        "lowerArmPivot": {"position": (0.48, 2.48, 0.0), "parent": None, "models": ["lower_upper_sleeve", "lower_forearm", "hand_resting_at_pocket"]},
-        "raisedArmPivot": {"position": (-0.48, 2.48, 0.0), "parent": None, "models": ["raised_upper_sleeve", "raised_forearm", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4"]},
-        "leftBrowPivot": {"position": (-0.15, 3.46, 0.29), "parent": None, "models": ["eyebrow"]},
-        "rightBrowPivot": {"position": (0.15, 3.46, 0.29), "parent": None, "models": ["eyebrow_001"]},
-        "leftEyePivot": {"position": (-0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
-        "rightEyePivot": {"position": (0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
-        "seatPivot": {"position": (0.0, 1.47, 0.28), "parent": None, "models": ["seat_cushion", "seat_leg_1", "seat_leg_2", "seat_leg_3", "seat_leg_4"], "visible": False},
+        "leftLegPivot": {"position": (-0.29, 2.20, 0.0), "parent": None, "models": ["left_upper_trouser"]},
+        "leftKneePivot": {"position": (-0.29, 1.32, 0.0), "parent": "leftLegPivot", "models": left_foot},
+        "rightLegPivot": {"position": (0.29, 2.20, 0.0), "parent": None, "models": ["right_upper_trouser", "swoosh_main", "swoosh_tail"]},
+        "rightKneePivot": {"position": (0.29, 1.32, 0.0), "parent": "rightLegPivot", "models": right_foot},
+        "lowerArmPivot": {"position": (0.66, 3.60, 0.0), "parent": None, "models": ["lower_upper_sleeve", "lower_shoulder", "lower_forearm", "lower_cuff", "hand_resting_at_pocket"]},
+        "raisedArmPivot": {"position": (-0.66, 3.60, 0.0), "parent": None, "models": ["raised_upper_sleeve", "raised_shoulder", "raised_forearm", "raised_cuff", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4", "wave_fingertip_1", "wave_fingertip_2", "wave_fingertip_3", "wave_fingertip_4", "wave_thumb", "wave_thumb_tip"]},
+        "leftBrowPivot": {"position": (-0.29, 4.94, 0.50), "parent": None, "models": ["eyebrow"]},
+        "rightBrowPivot": {"position": (0.29, 4.94, 0.50), "parent": None, "models": ["eyebrow_001"]},
+        "leftEyePivot": {"position": (-0.29, 4.67, 0.682), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
+        "rightEyePivot": {"position": (0.29, 4.67, 0.682), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
+        "seatPivot": {"position": (0.0, 1.45, 0.0), "parent": None, "models": ["seat_cushion", "seat_leg_1", "seat_leg_2", "seat_leg_3", "seat_leg_4"], "visible": False},
     }
     source_blocks: dict[str, tuple[int, int, str, tuple[float, float, float]]] = {}
     for group in groups.values():
@@ -51,8 +61,11 @@ def attach_leg_pivots(qml_path: Path) -> None:
             start, end, block = extract_block(text, model_id)
             match = re.search(r"position: Qt\.vector3d\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", block)
             if match is None:
-                raise RuntimeError(f"Balsam model {model_id!r} has no position")
-            source_blocks[model_id] = (start, end, block, tuple(float(v) for v in match.groups()))
+                # Balsam omits a zero position (e.g. curves exported as meshes)
+                world = (0.0, 0.0, 0.0)
+            else:
+                world = tuple(float(v) for v in match.groups())
+            source_blocks[model_id] = (start, end, block, world)
 
     def qml_node(group_id: str, indent: int) -> str:
         group = groups[group_id]
@@ -69,7 +82,16 @@ def attach_leg_pivots(qml_path: Path) -> None:
             pivot_world = group["position"]
             local = tuple(world[i] - pivot_world[i] for i in range(3))
             match = re.search(r"position: Qt\.vector3d\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", block)
-            block = block[:match.start()] + "position: Qt.vector3d(" + ", ".join(f"{v:.6g}" for v in local) + ")" + block[match.end():]
+            pos_text = "position: Qt.vector3d(" + ", ".join(f"{v:.6g}" for v in local) + ")"
+            if match:
+                block = block[:match.start()] + pos_text + block[match.end():]
+            else:
+                block = re.sub(
+                    r'(?m)^(\s*)(objectName: "[^"]*"\n)',
+                    lambda m: m.group(0) + m.group(1) + pos_text + "\n",
+                    block,
+                    count=1,
+                )
             children.append("\n".join(inner + line[8:] if line.strip() else "" for line in block.splitlines()))
         for child_id, child in groups.items():
             if child["parent"] == group_id:
