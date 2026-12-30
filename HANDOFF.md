@@ -1,102 +1,59 @@
 # HANDOFF
 
----
+## Project Status
 
-### Project Status
-**Phase 1 — Project Foundation and Phase 2 — Character Integration are COMPLETE. Phase 3 — Character Animations is ACTIVE.**
+- Phase 1 — Project Foundation: **complete**.
+- Phase 2 — Character Integration: **complete** (editable procedural Blender model, GLB export, native Qt Quick 3D runtime loading).
+- Phase 3 — Character Animations: **active**. Several selectable prototype states exist; rigged animation quality and expression coverage remain incomplete.
+- Git: `main` is synced with `origin/main` at commit `2263c40` (`Add talking facial expression to character`). Working tree was clean before this handoff edit.
 
-### Active Phase
-**Phase 3 — Character Animations** (selectable idle, walking, sitting, sleeping, waking, listening, and talking states implemented; refine animation quality and expressions).
+## Last Completed Task
 
-### Last Completed Task
-- Phase 2 model/reference/render integration completed with an editable Blender source and generated character GLB.
-- Qt Quick 3D `RuntimeLoader` integration verified: widget `Ready`, asset `loaded`, zero QML errors.
-- User-requested left-drag movement moves the host window; pointer-delta behavior was verified.
-- Phase 3: selectable idle, walking, sitting, sleeping, waking, listening, and talking states; walking has synchronized lateral shift, vertical step, and torso rock; each active state has a visible preview cue. Talking now opens a 3D mouth shape.
-- Blender 5.3.1 and PySide6-Addons 6.12.1 verified in the Python 3.14 environment.
-- All 6 existing foundation tests pass.
+- Added a QML 3D mouth overlay: the mouth opens during Talking and remains a small smile in other states.
+- Verified Talking/Listening transitions; Qt Quick 3D widget reports `Ready`, the GLB reports `loaded`, and QML errors are empty.
+- Ran `python -m unittest discover -s tests -v`: all 6 tests passed.
+- Updated this file for the next agent. This handoff update still needs a commit and push.
 
-### Completed Features
-- Repository documentation foundation (`PRD.md`, `AGENT_INSTRUCTIONS.md`, `USER_PROMPTS.md`, `TECHNICAL_DECISIONS.md`, `HANDOFF.md`, `.gitignore`).
-- Official character reference asset preserved in `assets/character/reference/ai companion shubh.jpg`.
-- Isolated `.venv` (Python 3.14.0 + `PySide6-Essentials 6.12.1`).
-- Config management (`config/default_config.json` + gitignored `data/config.json` overrides).
-- Rotating file + console logging (`logs/companion.log`).
-- Top-level exception hook (`companion.errors`).
-- PySide6 desktop application with native Qt Quick 3D character preview and selectable idle/walking states.
-- Clean startup and shutdown lifecycle (`--no-gui` and `--smoke-test` modes).
+## Current Implementation
 
-### Current Working State
-- Running `.\.venv\Scripts\python.exe main.py` launches the desktop window (`520x599`), saves position on interactive close, and logs cleanly.
-- Running `.\.venv\Scripts\python.exe main.py --smoke-test` opens the window for 800 ms, verifies native Qt startup/close without overwriting `data/config.json`, and exits `0`.
-- Running `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` runs and passes all 6 tests.
-- The model is a stylized procedural reconstruction with the reference's key silhouette, outfit, glasses, hair part, and waving pose; it is not a sculpt-level photoreal match. Phase 3 has selectable idle, walking, sitting, sleeping, waking, listening, and talking states; motion quality and facial expressions remain to refine.
+- Blender source: `assets/character/create_character.py`; generated runtime model: `assets/character/shubh_companion.glb`.
+- Rendering stack: Blender 5.3.1 exports GLB; PySide6 6.12.1 Qt Quick 3D `RuntimeLoader` loads it in `src/companion/ui/character_scene.qml`.
+- `src/companion/character_view.py` creates the QQuickWidget and left-dragging the view moves its host window.
+- `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking in a state selector.
+- QML currently animates the whole model (idle sway, walking bob/rock, sleeping/waking transforms); sitting is a compressed whole-model pose. These are prototypes, not a skeletal gait or rigged poses.
+- Talking changes the QML mouth mesh. Listening/Talking and other non-idle states show a cue badge.
+- The Blender script writes `data/character_preview.png` for local review; `data/` is gitignored and must not be committed.
 
-### Files Created
-- `.gitignore`
-- `PRD.md` (verbatim v1.0 specification)
-- `AGENT_INSTRUCTIONS.md` (multi-agent, master, and incremental rules)
-- `USER_PROMPTS.md` (Entries 1–2)
-- `TECHNICAL_DECISIONS.md` (`TD-001` through `TD-005`)
-- `HANDOFF.md` (this file)
-- `requirements.txt`
-- `main.py`
-- `config/default_config.json`
-- `src/companion/__init__.py`
-- `src/companion/config.py`
-- `src/companion/logging_setup.py`
-- `src/companion/errors.py`
-- `src/companion/app.py`
-- `src/companion/modules/__init__.py`
-- `tests/test_foundation.py`
-- `assets/character/reference/ai companion shubh.jpg` (705,320 bytes, JPEG)
-- `assets/character/create_character.py` (editable Blender source for initial model)
-- `assets/character/shubh_companion.glb` (initial exported 3D model)
-- `src/companion/character_view.py` (Qt Quick 3D widget setup)
-- `src/companion/ui/character_scene.qml` (native 3D scene and runtime GLB loader)
+## Known Limitations
 
-### Files Modified
-- `src/companion/app.py` (integrated the 3D preview, movement, and animation selector).
-- `requirements.txt` (added `PySide6-Addons` for Qt Quick 3D).
-- `USER_PROMPTS.md` (recorded new user instructions and requirements).
-- `TECHNICAL_DECISIONS.md` (recorded Blender + Qt Quick 3D stack as `TD-007`).
+- Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
+- Walking/sitting/sleeping/waking use root transforms; natural limb gait and physically convincing sitting/sleeping are not implemented.
+- Facial expression support is currently only a mouth shape change for Talking. Listening does not yet affect the face; no eye/brow expression set exists.
+- Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
-### Dependencies
-- `PySide6-Essentials==6.12.1` (LGPL v3, free) — lightweight desktop GUI framework.
-- `PySide6-Addons==6.12.1` (LGPL v3, free) — Qt Quick 3D and Qt Quick Widgets.
-- `shiboken6==6.12.1` (LGPL v3, free) — Qt/Python binding runtime (transitive dep).
+## Exact Next Task
 
-### Testing
-- **Performed:**
-  - `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` (6 tests).
-  - `QT_QPA_PLATFORM=offscreen .\.venv\Scripts\python.exe main.py --smoke-test`.
-  - Native Windows `.\.venv\Scripts\python.exe main.py --smoke-test`.
-  - Inspected `logs/companion.log` and verified `data/config.json` was not polluted by `--smoke-test`.
-- **Passed:**
-  - All 6 unit tests (`0.360s`, OK): default loading + reference check, deep merge + atomic save, corrupt JSON fallback, headless `--no-gui` exit `0`, logging write + handler dedup, exception hook logging + callback.
-  - Offscreen smoke test (`exit 0`).
-  - Native Windows Qt GUI smoke test (`520x599`, `exit 0`, clean close).
-  - Native Qt Quick 3D loader test: `Ready`, `loaded`, zero QML errors.
-  - Drag-handler pointer-delta test: host window moved by expected coordinates.
-- State-cycle QML test: all seven states completed with zero QML errors and the GLB remained loaded; talking/listening transitions with the facial mouth shape also validated.
-- **Failed:** None.
-- **Untested:** Full end-to-end animation quality and direct user interaction on the desktop; current poses animate the model root, not a rigged limb gait.
+Continue Phase 3 only. Inspect whether the current segmented GLB nodes can be rigged and animated in Blender, then create a simple armature and one real walk-cycle animation. Verify export and Qt Quick 3D playback before replacing the current root-level Walking motion. Preserve existing states and drag movement. If the current model structure makes rigging unreliable, first restructure the Blender source into named limb meshes and document that intermediate step. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
-### Known Issues
-1. **Future-phase Python 3.14.0 wheel compatibility:** `PySide6-Essentials` works cleanly via `abi3` wheels, but later ML/audio/CV dependencies (Phases 6, 8–11) still need checking when reached.
-2. **Reference image extension mismatch:** PRD mentions `ai companion shubh.webp`, whereas the uploaded image is JPEG (`ai companion shubh.jpg`). Preserved unmodified as `.jpg` (`TD-002`).
-3. **Phase 3 animation scope:** Current states use procedural model-root motion; natural limb gait and facial expressions need a rig/shape refinement.
+## Validation Already Run
 
-### Incomplete Work
-- Phase 1 and Phase 2 are complete.
-- Phase 3 is active; remaining tasks are listed above.
+- `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` — 6 passed.
+- Native app `main.py --smoke-test` — exit 0.
+- Qt Quick 3D state sequence (walking, sitting, sleeping, waking, listening, talking, idle) — model loaded, no QML errors.
+- Talking/Listening facial transition — model loaded, no QML errors.
+- Drag pointer-delta check — host window position updated by expected delta.
 
-### Next Task
-**Continue Phase 3 — Character Animations:** improve the currently root-level procedural poses into more natural rigged motion and add/verify basic facial expressions. User explicitly requests movement; current drag handler moves the host window and should be integrated into the final transparent overlay during Phase 4.
+## Dependencies and Environment
 
-### Important Notes
-- Remote: `origin` → `https://github.com/Cold-artist/AI-companion.git` (**Public** repo, `main` tracking `origin/main`).
-- **Pre-push safety rule (`TD-006`):** Never run blind `git add .`; inspect `git status` and scan staged files for secrets/data before every push. `.gitignore` blocks `data/`, `logs/`, `screenshots/`, `captures/`, `recordings/`, `backups/`, `*.db`, `*.sqlite*`, `.env*`, `secrets.*`, `credentials.json`, `*.pem`, `*.key`, and `*api_key*`.
-- Use `.\.venv\Scripts\python.exe` to run the app and tests.
-- Runtime folders `data/` and `logs/` are gitignored.
-- Do NOT start Phase 4 until Phase 3 is complete and the user approves.
+- Python `.venv`: Python 3.14.0, `PySide6-Essentials==6.12.1`, `PySide6-Addons==6.12.1`, `shiboken6==6.12.1`.
+- Blender 5.3.1 installed and verified at `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`.
+- Use the project venv: `& '.\.venv\Scripts\python.exe' ...`.
+- Public remote: `https://github.com/Cold-artist/AI-companion.git`, branch `main`.
+- Before push: inspect status, stage explicit paths (never `git add .`), inspect cached diff and scan for secrets/runtime data. Keep `data/` and `logs/` out of Git.
+
+## Relevant Project Rules
+
+- `PRD.md` is the product source of truth; do not rewrite requirements without approval.
+- `AGENT_INSTRUCTIONS.md` requires phase-by-phase work, tests, and a handoff update after each task. Wait for user approval after a major phase before starting the next.
+- `USER_PROMPTS.md` contains the chronological user instructions. The user asked to continue the next task, update Git, and leave a usable handoff for another agent.
+- `TECHNICAL_DECISIONS.md` contains stack decision `TD-007` (Blender + Qt Quick 3D).
