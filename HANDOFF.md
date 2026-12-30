@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After Phase 9 completion — Screen Awareness
-**Next agent starts here:** Phase 10 — Online Intelligence (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
+**Last updated:** After Phase 10 completion — Online Intelligence
+**Next agent starts here:** Phase 11 — Computer Automation (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
 
 ---
 
@@ -18,8 +18,8 @@
 | 7 | Memory System | ✅ Complete |
 | 8 | Application Awareness | ✅ Complete |
 | 9 | Screen Awareness | ✅ Complete |
-| 10 | Online Intelligence | 🔲 Next |
-| 11 | Computer Automation | 🔲 Pending |
+| 10 | Online Intelligence | ✅ Complete |
+| 11 | Computer Automation | 🔲 Next |
 | 12 | Behaviour Engine | 🔲 Pending |
 | 13 | Optimisation & Stability | 🔲 Pending |
 
@@ -31,61 +31,64 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 - **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip.
 - **System tray** — hide/show, open chat, exit.
-- **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, hide, exit.
-- **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama. Opens from tray or right-click "Open chat".
-- **Voice** — "hey shubh" wake word (Whisper rolling window, fuzzy match). Push-to-talk mic button. TTS toggle (piper-tts).
-- **Memory** — SQLite at `data/memory.db`. Saves conversations. Pinned facts injected into prompts.
-- **App awareness** — polls foreground window every 2 s; 13 categories; injects app context; character state reactions.
-- **Screen awareness (Phase 9)** — captures screen on demand with `mss` (fallback `PIL.ImageGrab`), sends base64 JPEG to local Ollama vision model `moondream:latest` (1.7 GB, fits beside qwen2.5:3b on 6 GB VRAM). Trigger from context menu "Analyse screen", chat 📸 button, or phrases like "what's on my screen?". Screenshots stay in memory only. Privacy: off by default for periodic analysis, pause toggle, private-app exclusions (`privacy.excluded_apps` blocks capture for matching foreground process). Status shown in chat header (`screen: on/off/paused`). Periodic analysis configurable via `screen_awareness.periodic_analysis` (default `false`) and `screen_awareness.interval_sec` (default 60).
+- **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, hide, exit.
+- **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
+- **Voice** — "hey shubh" wake word, push-to-talk mic, TTS toggle (piper-tts).
+- **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
+- **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
+- **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
+- **Online intelligence (Phase 10)** — detects internet availability; searches DuckDuckGo HTML (no API key); optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
 
 ---
 
-## Phase 9 — Implementation Summary
+## Phase 10 — Implementation Summary
 
 **Files created:**
-- `src/companion/modules/screen_awareness.py`
-  - `capture_screen(monitor=1, quality=70, max_width=1280)` → base64 JPEG (mss → PIL.ImageGrab fallback, downscale, in-memory only).
-  - `select_vision_model(available, preferred)` → prefers `moondream`, then `llava` variants.
-  - `ScreenAwareness(config, app_awareness)` — enable/pause/excluded-app controls; `analyse(question, callback, force)` runs in a daemon thread against Ollama `/api/generate` with `images` field; retries once with a simpler prompt if the model returns empty; optional periodic loop (default OFF); callbacks `on_analysis` and `on_periodic_analysis`.
+- `src/companion/modules/online_research.py`
+  - `check_internet(timeout)` — basic HTTPS HEAD check.
+  - `search_web(query, max_results, search_url)` — DuckDuckGo HTML via requests, parsed with regex; returns `[{title, url, snippet}]`.
+  - `fetch_page_text(url, max_chars)` — strips scripts/styles, returns cleaned text.
+  - `browser_search(query, headless)` — Playwright with installed Chrome (`channel="chrome"`), headless fallback to bundled browser, then HTTP search fallback.
+  - `summarise_with_sources(query, results)` — local Ollama chat summarisation; falls back to plain snippet list; always appends `Sources:`.
+  - `OnlineResearcher(config)` — `is_online()` (20 s cache), `search()`, `browse()`, `research(query, callback, use_browser)` in a background thread.
 
 **Files modified:**
-- `config/default_config.json` — added `screen_awareness.*` block (`vision_model`, `periodic_analysis`, `interval_sec`, `jpeg_quality`).
-- `requirements.txt` — added `mss>=10.0,<11.0`, `pillow>=10.0,<14.0`.
-- `src/companion/chat_panel.py` — `screen` parameter; 📸 button; status label; phrase routing for screen questions; `analyse_screen()`; `show_screen_result()`; `_on_screen_result`.
-- `src/companion/app.py` — creates/starts/stops `ScreenAwareness`; passes it to `ChatPanel`; wires `on_periodic_analysis`; adds context-menu items "Analyse screen", "Screen awareness" (toggle), "Pause screen awareness".
-- `tests/test_foundation.py` — added `TestPhase9ScreenAwareness` (9 tests, includes real capture JPEG check; skips if no desktop).
+- `config/default_config.json` — added `online.*` block (`enabled`, `max_results`, `timeout_sec`, `browser_automation`, `search_engine_url`).
+- `requirements.txt` — added `playwright>=1.50,<2.0`.
+- `src/companion/chat_panel.py` — `researcher` parameter; `online_ready` bridge signal; `_is_online_request()`; `search_online()`; `_on_online_result()`; TTS skips source URLs.
+- `src/companion/app.py` — creates `OnlineResearcher`, passes to `ChatPanel`, adds "Search the internet" context-menu item (asks for a query with an input dialog, opens chat, runs research).
+- `tests/test_foundation.py` — added `TestPhase10OnlineIntelligence` (12 tests).
 
 **Dependencies added:**
-- `mss==10.2.0` (MIT) — fast screen capture.
-- `pillow==13.0.0` (MIT-CMU) — JPEG encoding/resize.
-- Vision model pulled: `moondream:latest` (1.7 GB) via Ollama.
+- `playwright==1.66.1` (Apache 2.0) + `greenlet==3.5.6`. Uses installed system Chrome via `channel="chrome"`; no browser download performed.
 
 **Testing:**
-- `unittest discover -s tests`: 60/60 pass.
-- Live end-to-end check: captured real screen, `moondream:latest` returned a description of a code editor window. Note: moondream occasionally returns an empty response for some phrasings; the module retries once with a simple prompt and that succeeded.
+- `unittest discover -s tests`: 72/72 pass.
+- Live check: DuckDuckGo search returned 3 results; local `qwen2.5:3b` summarised them with source URLs.
+- Live check: Playwright launched installed Chrome headless and extracted 3 DuckDuckGo results.
 
-**Known limitations (Phase 9):**
-- `llava:7b` was not pulled; `moondream` chosen for 6 GB VRAM safety.
-- Periodic analysis default OFF per PRD §7.5.
-- Screen analysis result is shown in chat; it is not persisted into memory DB yet.
+**Known limitations (Phase 10):**
+- Search depends on DuckDuckGo HTML markup; parsing may break if the page changes. Config `online.search_engine_url` allows a change.
+- Follow-up questions work through normal chat context, but search results are not stored in the memory DB.
+- The visible (non-headless) browser path opens a window for ~4 s during browser search; normal research uses HTTP search for speed.
 
 ---
 
-## Exact Next Task — Phase 10: Online Intelligence
+## Exact Next Task — Phase 11: Computer Automation
 
-### PRD objectives (§16 Phase 10)
-1. Detect internet availability.
-2. Integrate web search.
-3. Integrate browser automation.
-4. Collect information.
-5. Summarise search results.
-6. Provide source references.
+### PRD objectives (§16 Phase 11)
+1. Application launching.
+2. File searching.
+3. Basic file operations.
+4. Browser navigation.
+5. Form interaction.
+6. Permission management.
 
 ### Notes for next agent
-- Preferred stack: Playwright (free, open-source) + a free search source (e.g. DuckDuckGo HTML). Check Playwright wheel for Python 3.14 before installing.
-- Must degrade honestly when offline (PRD §6).
-- Privacy: never send screenshots externally; explicit confirmations for external actions.
-- Ask for user approval before starting Phase 10 (phase gate rule).
+- Preferred stack: `os.startfile`/`subprocess`, Windows APIs, PyAutoGUI (free), Playwright (already installed).
+- PRD §10 permission table: open apps / search files / read documents / basic calculations are automatic; typing into apps and destructive actions need user permission.
+- Never perform destructive actions without explicit confirmation.
+- Ask for user approval before starting Phase 11 (phase gate rule).
 
 ---
 
@@ -103,9 +106,9 @@ AI companion/
 ├── config/default_config.json               Default config
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
-│   ├── app.py                               Main window, tray, Phase 4-9 wiring
+│   ├── app.py                               Main window, tray, Phase 4-10 wiring
 │   ├── character_view.py                    Qt Quick 3D widget + drag
-│   ├── chat_panel.py                        Chat UI (mic, TTS, screen analysis)
+│   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
 │   ├── config.py                            Config load/save/merge
 │   ├── errors.py                            Exception hook
 │   ├── logging_setup.py                     Rotating file + console logging
@@ -114,9 +117,10 @@ AI companion/
 │       ├── ai_brain.py                      Ollama client, model selection, context
 │       ├── app_awareness.py                 Foreground app detection (Phase 8)
 │       ├── memory_engine.py                 SQLite memory store (Phase 7)
+│       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 60 tests (Phases 1-9, all pass)
+├── tests/test_foundation.py                 72 tests (Phases 1-10, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -151,6 +155,8 @@ AI companion/
 | pywin32 | 312 | Foreground window detection |
 | mss | 10.2.0 | Screen capture (Phase 9) |
 | pillow | 13.0.0 | Image encoding (Phase 9) |
+| playwright | 1.66.1 | Browser automation (Phase 10) |
+| greenlet | 3.5.6 | Playwright dependency |
 | requests | 2.34.2 | HTTP (pre-existing) |
 
 ---
@@ -158,9 +164,9 @@ AI companion/
 ## Rules for the Next Agent
 
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
-2. Wait for user approval, then start Phase 10 — Online Intelligence. Do not skip phases.
+2. Wait for user approval, then start Phase 11 — Computer Automation. Do not skip phases.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 60 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 72 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -178,4 +184,5 @@ AI companion/
 | Whisper `tiny` model downloads on first STT use | Info | ~75 MB to HuggingFace cache. |
 | Full GUI smoke test stalls headlessly | Info | Qt Quick 3D needs real GPU display. `--no-gui` works. |
 | No memory management UI | Low | Phase 12 or chat panel addition. |
-| moondream sometimes returns empty text | Info | Module retries once with a simpler prompt. |
+| moondream sometimes returns empty text | Info | Module retries once with simpler prompt. |
+| DDG HTML parsing can break on markup changes | Info | Config allows another search URL. |

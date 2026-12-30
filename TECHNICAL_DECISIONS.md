@@ -154,3 +154,17 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **UI wiring:** Context menu items "Analyse screen", "Screen awareness" toggle, "Pause screen awareness"; chat panel 📸 button and phrase routing ("what's on my screen", "analyse the screen", etc.); manual analysis bypasses enabled/paused but still respects excluded apps.
 - **Tests:** 9 new tests in `TestPhase9ScreenAwareness`; 60/60 pass. Live end-to-end verified with real capture and moondream.
 - **Known:** analysis results are shown in chat but not stored in memory DB yet.
+
+---
+
+## TD-015 — Phase 10 Online Intelligence (implemented)
+- **Date:** 2026-12-30
+- **Internet check:** HTTPS HEAD to DuckDuckGo then Google with 4 s timeout; `OnlineResearcher.is_online()` caches the result for 20 s.
+- **Web search:** DuckDuckGo HTML endpoint (`https://html.duckduckgo.com/html/`, configurable via `online.search_engine_url`) using existing `requests`-era stdlib `urllib`; no API key. Parsed with regex into `{title, url, snippet}`; redirect links decoded from `uddg` param.
+- **Page collection:** fetch top 3 result pages, strip scripts/styles with stdlib `HTMLParser`, trim to 1200 chars per page.
+- **Browser automation:** `playwright==1.66.1` with installed system Chrome (`channel="chrome"`), headless fallback to bundled browser, then HTTP search fallback. No browser download. Headless test confirmed working.
+- **Summarisation:** local Ollama chat model (`qwen2.5:3b`) with only the query and public snippets; fallback plain list if Ollama is unavailable; always appends `Sources:` URLs.
+- **Routing:** `ChatPanel._is_online_request()` matches phrases like "search the internet", "search online", "search for", "latest …", "latest news", "find current jobs". Offline gets an honest error. Context menu has "Search the internet" with an input dialog.
+- **Privacy:** memory/app context/screenshots are never sent with searches.
+- **Config:** `online.enabled`, `online.max_results` (5), `online.timeout_sec` (15), `online.browser_automation` (true), `online.search_engine_url`.
+- **Tests:** 12 new tests in `TestPhase10OnlineIntelligence`; 72/72 pass. Live search + summary and live Chrome automation verified.

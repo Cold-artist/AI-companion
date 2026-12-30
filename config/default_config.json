@@ -45,6 +45,13 @@
     "interval_sec": 60,
     "jpeg_quality": 70
   },
+  "online": {
+    "enabled": true,
+    "max_results": 5,
+    "timeout_sec": 15,
+    "browser_automation": true,
+    "search_engine_url": "https://html.duckduckgo.com/html/"
+  },
   "logging": {
     "level": "INFO",
     "file": "logs/companion.log",

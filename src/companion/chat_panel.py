@@ -48,6 +48,7 @@ class _ResponseBridge(QObject):
     voice_error = Signal(str)
     listening_started = Signal()
     screen_ready = Signal(str, str)        # (answer, error)
+    online_ready = Signal(str, str)        # (answer_with_sources, error)
 
 
 # ---------------------------------------------------------------------------
@@ -121,12 +122,14 @@ class ChatPanel(QWidget):
         brain: AiBrain,
         voice=None,
         screen=None,
+        researcher=None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._brain = brain
         self._voice = voice         # VoiceEngine | None
         self._screen = screen       # ScreenAwareness | None
+        self._researcher = researcher  # OnlineResearcher | None
         self._tts_enabled = True    # user toggle
         self._bridge = _ResponseBridge()
         self._bridge.response_ready.connect(self._on_response)
@@ -137,6 +140,7 @@ class ChatPanel(QWidget):
         self._bridge.voice_error.connect(self._on_voice_error)
         self._bridge.listening_started.connect(self._on_listening_started)
         self._bridge.screen_ready.connect(self._on_screen_result)
+        self._bridge.online_ready.connect(self._on_online_result)
 
         # Wire voice engine callbacks → bridge signals
         if self._voice is not None:
@@ -287,6 +291,11 @@ class ChatPanel(QWidget):
             self._add_bubble(text, "user")
             self.analyse_screen(text)
             return
+        # Recognise online requests and route them to web research
+        if self._researcher is not None and self._is_online_request(text):
+            self._add_bubble(text, "user")
+            self.search_online(text)
+            return
         self._add_bubble(text, "user")
         self._set_ui_thinking(True)
         # Signal character to show "listening" then "talking"
@@ -380,6 +389,71 @@ class ChatPanel(QWidget):
     def _refresh_screen_status(self) -> None:
         if self._screen is not None:
             self._screen_status_label.setText(self._screen.status_text())
+
+    # ------------------------------------------------------------------
+    # Online research (Phase 10)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _is_online_request(text: str) -> bool:
+        """Return True when the user asks for current or web information."""
+        t = text.lower().strip()
+        phrases = (
+            "search the internet",
+            "search the web",
+            "search online",
+            "web search",
+            "look up",
+            "lookup",
+            "google ",
+            "browse the web",
+            "search for",
+            "find jobs",
+            "current jobs",
+            "job openings",
+            "latest news",
+            "latest ",
+            "current news",
+            "current price",
+            "today's news",
+            "todays news",
+            "recent news",
+            "what's new in",
+            "whats new in",
+            "weather in",
+            "weather today",
+            "search latest",
+        )
+        return any(p in t for p in phrases)
+
+    def search_online(self, query: str) -> None:
+        """Run an online search + summary in the background."""
+        if self._researcher is None:
+            self._add_bubble("⚠ Online research is not available.", "error")
+            return
+        self._set_ui_thinking(True)
+        self._status_label.setText("searching the internet…")
+        self.animation_state_changed.emit("listening")
+        self._researcher.research(
+            query,
+            callback=lambda text, err: self._bridge.online_ready.emit(text, err or ""),
+        )
+
+    @Slot(str, str)
+    def _on_online_result(self, text: str, error: str) -> None:
+        self._set_ui_thinking(False)
+        if error:
+            self._add_bubble(f"⚠ {error}", "error")
+            self.animation_state_changed.emit("idle")
+            return
+        self._add_bubble(text, "assistant")
+        self.animation_state_changed.emit("talking")
+        if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
+            # Avoid reading long source URLs aloud
+            spoken = text.split("\n\nSources:")[0][:600]
+            self._voice.speak(spoken)
+        else:
+            self.animation_state_changed.emit("idle")
 
     # ------------------------------------------------------------------
     # Helpers

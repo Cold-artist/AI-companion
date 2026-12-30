@@ -194,3 +194,18 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Wired chat panel (📸 button, screen-question routing, status label) and context menu (Analyse screen, Screen awareness toggle, Pause screen awareness).
 - Pulled `moondream:latest` (1.7 GB) and verified live screen capture + analysis.
 - 60/60 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-014).
+
+---
+
+## Entry 35 — 2026-12-30 (Phase 10 — Online Intelligence + Push to GitHub)
+
+**User Prompt (verbatim):** `yes fo for next pjhase as the prd and all files as given  also u have to push everything to my git repo also cold-artist is my name and repo name AI-companion`
+
+**Requirement:** Implement Phase 10 per PRD, then push all work to `Cold-artist/AI-companion`.
+
+**Action:** Implemented Phase 10 — Online Intelligence:
+- Added `online_research.py` (internet check, DuckDuckGo HTML search, page text fetch, Playwright Chrome automation, local LLM summary with sources, offline honest message).
+- Added `online.*` config keys; added `playwright` to requirements.
+- Wired chat panel (online request routing, `search_online`, `online_ready` signal) and context menu ("Search the internet").
+- 72/72 tests pass. Live search + qwen summary + live Playwright Chrome check passed.
+- Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-015). Committed and pushed to `origin/main`.

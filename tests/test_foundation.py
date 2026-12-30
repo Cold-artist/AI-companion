@@ -645,5 +645,147 @@ class TestPhase9ScreenAwareness(unittest.TestCase):
         self.assertFalse(ChatPanel._is_screen_question("explain Python loops"))
 
 
+
+class TestPhase10OnlineIntelligence(unittest.TestCase):
+    """Unit tests for the Online Intelligence module (no network required)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.online_research import (
+            OnlineResearcher, check_internet, search_web, fetch_page_text,
+            browser_search, summarise_with_sources,
+        )
+        self.assertTrue(callable(OnlineResearcher))
+        self.assertTrue(callable(check_internet))
+        self.assertTrue(callable(search_web))
+        self.assertTrue(callable(fetch_page_text))
+        self.assertTrue(callable(browser_search))
+        self.assertTrue(callable(summarise_with_sources))
+
+    def test_parse_ddg_html(self) -> None:
+        from companion.modules.online_research import _parse_ddg_html
+        sample = '''
+        <div class="links_main result__body">
+          <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=x">Title A</a>
+          <a class="result__snippet" href="#">Snippet <b>A</b> text</a>
+        </div>
+        <div class="links_main result__body">
+          <a rel="nofollow" class="result__a" href="https://example.org/b">Title B</a>
+          <div class="result__snippet">Snippet B</div>
+        </div>
+        '''
+        results = _parse_ddg_html(sample, max_results=5)
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["title"], "Title A")
+        self.assertEqual(results[0]["url"], "https://example.com/a")
+        self.assertIn("Snippet A text", results[0]["snippet"])
+        self.assertEqual(results[1]["url"], "https://example.org/b")
+        self.assertEqual(results[1]["snippet"], "Snippet B")
+
+    def test_parse_ddg_html_respects_max_results(self) -> None:
+        from companion.modules.online_research import _parse_ddg_html
+        block = '<div class="result__body"><a class="result__a" href="https://x.com">X</a></div>'
+        results = _parse_ddg_html(block * 5, max_results=2)
+        self.assertEqual(len(results), 2)
+
+    def test_clean_ddg_url(self) -> None:
+        from companion.modules.online_research import _clean_ddg_url
+        self.assertEqual(
+            _clean_ddg_url("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fpage&amp;rut=1"),
+            "https://example.com/page",
+        )
+        self.assertEqual(_clean_ddg_url("https://plain.example.com/x"), "https://plain.example.com/x")
+
+    def test_html_to_text_strips_tags_and_scripts(self) -> None:
+        from companion.modules.online_research import _html_to_text
+        text = _html_to_text("<html><head><style>x{}</style></head><body><h1>Hello</h1><script>bad()</script><p>World &amp; more</p></body></html>")
+        self.assertIn("Hello", text)
+        self.assertIn("World & more", text)
+        self.assertNotIn("bad()", text)
+        self.assertNotIn("x{}", text)
+
+    def test_check_internet_returns_bool(self) -> None:
+        from companion.modules.online_research import check_internet
+        self.assertIsInstance(check_internet(timeout=2), bool)
+
+    def test_research_offline_message(self) -> None:
+        from companion.modules.online_research import OnlineResearcher
+        import companion.modules.online_research as _or
+        orig = _or.check_internet
+        _or.check_internet = lambda *a, **k: False
+        results: list = []
+        try:
+            r = OnlineResearcher()
+            r.research("latest news", callback=lambda t, e: results.append((t, e)))
+            import time
+            deadline = time.time() + 3
+            while not results and time.time() < deadline:
+                time.sleep(0.05)
+        finally:
+            _or.check_internet = orig
+        self.assertTrue(results, "callback was never called")
+        self.assertEqual(results[0][0], "")
+        self.assertIn("internet", results[0][1].lower())
+
+    def test_research_empty_query(self) -> None:
+        from companion.modules.online_research import OnlineResearcher
+        results: list = []
+        r = OnlineResearcher()
+        r.research("   ", callback=lambda t, e: results.append((t, e)))
+        self.assertEqual(len(results), 1)
+        self.assertIn("search for", results[0][1].lower())
+
+    def test_research_disabled_in_config(self) -> None:
+        from companion.modules.online_research import OnlineResearcher
+        import tempfile, json
+        from pathlib import Path
+        from companion.config import ConfigManager
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cfg.json"
+            p.write_text(json.dumps({"online": {"enabled": False}}))
+            cfg = ConfigManager(user_path=p)
+            r = OnlineResearcher(cfg)
+            results: list = []
+            r.research("latest news", callback=lambda t, e: results.append((t, e)))
+        self.assertEqual(len(results), 1)
+        self.assertIn("disabled", results[0][1].lower())
+
+    def test_chat_online_request_detection(self) -> None:
+        from companion.chat_panel import ChatPanel
+        self.assertTrue(ChatPanel._is_online_request("search the internet for Python news"))
+        self.assertTrue(ChatPanel._is_online_request("Search for the latest Python frameworks"))
+        self.assertTrue(ChatPanel._is_online_request("latest AI news"))
+        self.assertTrue(ChatPanel._is_online_request("find current jobs"))
+        self.assertFalse(ChatPanel._is_online_request("explain Python loops"))
+        self.assertFalse(ChatPanel._is_online_request("explain SQL joins"))
+
+    def test_summarise_fallback_without_ollama(self) -> None:
+        from companion.modules.online_research import summarise_with_sources
+        import companion.modules.online_research as _or
+        orig = _or._select_chat_model
+        _or._select_chat_model = lambda: None
+        try:
+            text = summarise_with_sources(
+                "python",
+                [{"title": "T", "url": "https://e.com", "snippet": "S"}],
+            )
+        finally:
+            _or._select_chat_model = orig
+        self.assertIn("https://e.com", text)
+        self.assertIn("T", text)
+
+    def test_online_config_defaults(self) -> None:
+        from companion.config import ConfigManager
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(user_path=Path(tmp) / "config.json")
+            self.assertTrue(cfg.get("online.enabled"))
+            self.assertEqual(cfg.get("online.max_results"), 5)
+            self.assertEqual(
+                cfg.get("online.search_engine_url"),
+                "https://html.duckduckgo.com/html/",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

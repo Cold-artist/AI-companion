@@ -21,6 +21,7 @@ from companion.errors import install_exception_hook
 from companion.modules.ai_brain import AiBrain
 from companion.modules.app_awareness import AppAwareness
 from companion.modules.screen_awareness import ScreenAwareness
+from companion.modules.online_research import OnlineResearcher
 
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
@@ -452,6 +453,9 @@ def run_gui(
         screen = ScreenAwareness(config, app_awareness=awareness)
         screen.start()
 
+        # Phase 10 — Online Intelligence (web search + local summarisation)
+        researcher = OnlineResearcher(config)
+
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
@@ -475,7 +479,7 @@ def run_gui(
         threading.Thread(target=_start_wakeword, daemon=True, name="ww-delay").start()
 
         from companion.chat_panel import ChatPanel
-        chat = ChatPanel(brain, voice=voice, screen=screen)
+        chat = ChatPanel(brain, voice=voice, screen=screen, researcher=researcher)
 
         # Periodic screen analysis results (default OFF) feed the chat panel
         screen.on_periodic_analysis = lambda text, err: chat.show_screen_result(text, err)
@@ -517,6 +521,18 @@ def run_gui(
                 chat.analyse_screen()
 
             menu.addAction("Analyse screen", _analyse_screen_from_menu)
+
+            def _search_online_from_menu() -> None:
+                from PySide6.QtWidgets import QInputDialog
+                query, ok = QInputDialog.getText(
+                    window, "Search the internet", "What should I search for?"
+                )
+                if ok and query.strip():
+                    _open_chat()
+                    chat._add_bubble(query.strip(), "user")
+                    chat.search_online(query.strip())
+
+            menu.addAction("Search the internet", _search_online_from_menu)
 
             screen_toggle = QAction("Screen awareness", menu)
             screen_toggle.setCheckable(True)
