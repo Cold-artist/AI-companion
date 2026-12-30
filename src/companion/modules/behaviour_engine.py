@@ -45,9 +45,7 @@ _QUIET_CATEGORIES = {"media", "game", "communication"}
 _WORK_CATEGORIES = {"code_editor", "document", "spreadsheet", "terminal", "pdf"}
 
 GREETINGS = [
-    "Hey! I'm here if you need anything.",
-    "Hello! Ready when you are.",
-    "Hi there! How can I help today?",
+    "Hello, what can I do for you today?",
 ]
 
 BREAK_MESSAGE = (

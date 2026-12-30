@@ -100,6 +100,53 @@ def _set_autostart(enabled: bool, logger: logging.Logger) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Listening chime — short two-tone "I am listening" sound (Windows)
+# ---------------------------------------------------------------------------
+
+_last_chime = [0.0]
+
+
+def _play_listen_chime() -> None:
+    """Play a short soft chime when the companion starts listening."""
+    import math
+    import os
+    import struct
+    import tempfile
+    import time
+    import wave
+
+    now = time.time()
+    if now - _last_chime[0] < 0.8:
+        return
+    _last_chime[0] = now
+    try:
+        import winsound
+
+        path = os.path.join(tempfile.gettempdir(), "shubh_listen_chime.wav")
+        if not os.path.isfile(path):
+            rate = 22050
+            frames = bytearray()
+            for freq, dur in ((880.0, 0.07), (1175.0, 0.10)):
+                count = int(rate * dur)
+                for i in range(count):
+                    env = min(1.0, i / 180.0) * (1.0 - i / count)
+                    sample = int(11000 * env * math.sin(2 * math.pi * freq * i / rate))
+                    frames += struct.pack("<h", sample)
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(bytes(frames))
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+    except Exception:
+        try:
+            from PySide6.QtWidgets import QApplication
+            QApplication.beep()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
 # Main GUI entry point
 # ---------------------------------------------------------------------------
 
@@ -536,11 +583,25 @@ def run_gui(
                 root.setProperty("animationState", state)
 
         def _on_anim_state(state: str) -> None:
-            ui_state["value"] = state
-            if state in ("listening", "talking"):
+            if state in ("idle", "walking", "listening", "talking"):
+                ui_state["value"] = state
                 _set_state(state)
 
         chat.animation_state_changed.connect(_on_anim_state)
+        chat.listening_started.connect(_play_listen_chime)
+
+        # One-time fixed greeting when the companion starts (spoken once,
+        # only after TTS is ready). It never speaks on its own after this.
+        def _startup_greeting() -> None:
+            import time as _time
+            deadline = _time.time() + 30
+            while _time.time() < deadline and not voice.tts_ready:
+                _time.sleep(0.3)
+            if voice.tts_ready:
+                _time.sleep(0.6)
+                voice.speak("Hello, what can I do for you today?")
+
+        threading.Thread(target=_startup_greeting, daemon=True, name="greet").start()
 
         def _open_chat() -> None:
             chat.show()

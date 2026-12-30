@@ -55,7 +55,8 @@ CONFIRM = "confirm"
 # Operations that never need confirmation
 AUTO_ACTIONS = {
     "open_app", "search_files", "open_folder", "create_folder",
-    "open_project", "open_url", "calculate",
+    "open_project", "open_url", "calculate", "open_file",
+    "media", "hotkey", "screenshot",
 }
 # Operations that always need explicit confirmation
 CONFIRM_ACTIONS = {
@@ -130,6 +131,20 @@ _SITE_MAP: dict[str, str] = {
     "naukri": "https://www.naukri.com",
     "indeed": "https://www.indeed.com",
     "internshala": "https://internshala.com",
+}
+
+# Friendly folder names → user folders ("open downloads")
+_FOLDER_MAP: dict[str, str] = {
+    "downloads": "~/Downloads",
+    "documents": "~/Documents",
+    "document": "~/Documents",
+    "desktop": "~/Desktop",
+    "pictures": "~/Pictures",
+    "photos": "~/Pictures",
+    "music": "~/Music",
+    "videos": "~/Videos",
+    "home": "~",
+    "user folder": "~",
 }
 
 # Safe math names for the calculator
@@ -360,6 +375,57 @@ def open_url(url: str) -> str:
     return f"Opened {u} in the browser."
 
 
+def press_media_key(key: str) -> str:
+    """Press a media / volume key using PyAutoGUI."""
+    names = {
+        "volume_up": "volumeup",
+        "volume_down": "volumedown",
+        "mute": "volumemute",
+        "play_pause": "playpause",
+        "next": "nexttrack",
+        "previous": "prevtrack",
+    }
+    py_key = names.get(key)
+    if py_key is None:
+        raise ValueError(f"Unknown media key: {key}")
+    try:
+        import pyautogui
+    except Exception as exc:
+        raise ValueError(f"PyAutoGUI is not available: {exc}") from exc
+    pyautogui.press(py_key)
+    return {
+        "volume_up": "Volume up.",
+        "volume_down": "Volume down.",
+        "mute": "Toggled mute.",
+        "play_pause": "Play/Pause.",
+        "next": "Next track.",
+        "previous": "Previous track.",
+    }[key]
+
+
+def send_hotkey(keys: list[str]) -> str:
+    """Send a keyboard shortcut (e.g. ctrl+c, win+d) using PyAutoGUI."""
+    try:
+        import pyautogui
+    except Exception as exc:
+        raise ValueError(f"PyAutoGUI is not available: {exc}") from exc
+    pyautogui.hotkey(*keys)
+    return "Done: " + "+".join(keys) + "."
+
+
+def take_screenshot() -> str:
+    """Save a full-screen screenshot to Pictures/Shubh and return its path."""
+    try:
+        import pyautogui
+    except Exception as exc:
+        raise ValueError(f"PyAutoGUI is not available: {exc}") from exc
+    folder = Path.home() / "Pictures" / "Shubh"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / time.strftime("screenshot_%Y%m%d_%H%M%S.png")
+    pyautogui.screenshot(str(target))
+    return f"Screenshot saved to {target}"
+
+
 def delete_file(path: str | Path) -> str:
     p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
     if not p.exists():
@@ -542,6 +608,22 @@ class AutomationManager:
     # Command routing
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _clean_command(raw: str) -> str:
+        """Strip polite fillers and wake-word leftovers from a command."""
+        s = raw.strip()
+        s = re.sub(
+            r"^(?:(?:hey|hi|ok|okay|yo)\s+)?(?:shubh[,\s]+)?(?:please\s+)?"
+            r"(?:can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+)?",
+            "", s, flags=re.IGNORECASE,
+        )
+        while True:
+            cleaned = re.sub(r"\s+(?:please|for me)$", "", s, flags=re.IGNORECASE)
+            if cleaned == s:
+                break
+            s = cleaned
+        return s.strip()
+
     def execute(self, text: str) -> tuple[bool, str]:
         """Try to handle a natural-language automation command.
 
@@ -553,8 +635,7 @@ class AutomationManager:
             return False, ""
         if not self._enabled:
             return False, ""
-        raw = raw.rstrip(".?!").strip()
-        low = raw.lower()
+        low = raw.rstrip(".?!").strip().lower()
 
         # Pending confirmation replies
         if self._pending is not None:
@@ -563,7 +644,82 @@ class AutomationManager:
             if low in ("no", "n", "cancel", "stop", "abort"):
                 return True, self.confirm(False)
 
+        raw = self._clean_command(raw).rstrip(".?!").strip()
+        low = raw.lower()
+        if not raw:
+            return False, ""
+
         try:
+            # Time / date questions
+            if re.match(r"^(?:what(?:'s| is) (?:the )?(?:time|current time)|what time is it|tell me the time)\??$", raw, re.IGNORECASE):
+                lt = time.localtime()
+                hour = lt.tm_hour % 12 or 12
+                ampm = "AM" if lt.tm_hour < 12 else "PM"
+                return True, f"It is {hour}:{lt.tm_min:02d} {ampm}."
+            if re.match(r"^(?:what(?:'s| is) (?:today's |the )?date|what day is it|tell me the date)\??$", raw, re.IGNORECASE):
+                return True, time.strftime("Today is %A, %d %B %Y.")
+
+            # Volume / media keys (handle before generic "play X")
+            if re.match(r"^(?:volume up|increase (?:the )?volume|turn (?:the )?volume up|louder|turn it up)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "volume_up"))
+            if re.match(r"^(?:volume down|decrease (?:the )?volume|turn (?:the )?volume down|quieter|lower (?:the )?volume|turn it down)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "volume_down"))
+            if re.match(r"^(?:mute|mute (?:the )?volume|unmute|toggle mute)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "mute"))
+            if re.match(r"^(?:play\s*\/?\s*pause|pause (?:the )?(?:music|song|video|media)|resume (?:the )?(?:music|song|video|media)|pause|resume|play)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "play_pause"))
+            if re.match(r"^(?:next (?:track|song|video)|skip (?:this )?(?:track|song|video))\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "next"))
+            if re.match(r"^(?:previous (?:track|song|video)|last (?:track|song))\??$", raw, re.IGNORECASE):
+                return True, self._reply(("media", "previous"))
+
+            # Screenshot
+            if re.match(r"^(?:take (?:a )?screenshot|screenshot|capture (?:the )?screen|take a screen shot)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("screenshot", None))
+
+            # Keyboard shortcuts / window actions
+            shortcuts = {
+                r"^(?:show desktop|minimi[sz]e all(?: windows)?|go to desktop)\??$": (["win", "d"], "Showed the desktop."),
+                r"^(?:lock (?:my )?(?:computer|pc|screen)|lock screen)\??$": (["win", "l"], "Locked the computer."),
+                r"^(?:switch window|alt tab|switch app)\??$": (["alt", "tab"], "Switched window."),
+                r"^(?:new tab|open (?:a )?new tab)\??$": (["ctrl", "t"], "Opened a new tab."),
+                r"^(?:close tab|close (?:this )?tab)\??$": (["ctrl", "w"], "Closed the tab."),
+                r"^(?:refresh (?:the )?(?:page|browser)|reload(?: the)? page)\??$": (["f5"], "Refreshed the page."),
+                r"^(?:go back|back)\??$": (["alt", "left"], "Went back."),
+                r"^(?:copy|copy (?:this|that|it))\??$": (["ctrl", "c"], "Copied."),
+                r"^(?:paste|paste (?:this|that|it))\??$": (["ctrl", "v"], "Pasted."),
+                r"^(?:cut|cut (?:this|that|it))\??$": (["ctrl", "x"], "Cut."),
+                r"^(?:undo)\??$": (["ctrl", "z"], "Undone."),
+                r"^(?:select all)\??$": (["ctrl", "a"], "Selected all."),
+                r"^(?:save(?: (?:this )?file)?)\??$": (["ctrl", "s"], "Saved."),
+                r"^(?:scroll down|page down)\??$": (["pagedown"], "Scrolled down."),
+                r"^(?:scroll up|page up)\??$": (["pageup"], "Scrolled up."),
+            }
+            for pattern, (keys, reply) in shortcuts.items():
+                if re.match(pattern, raw, re.IGNORECASE):
+                    return True, self._reply(("hotkey", (keys, reply)))
+
+            # YouTube / Google search and playback
+            m = re.match(
+                r"^(?:search|find|look\s+up)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
+                return True, self._reply(("open_url", url))
+            m = re.match(r"^(?:play|watch)\s+(.+?)\s+(?:on|in)\s+youtube$", raw, re.IGNORECASE)
+            if m:
+                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
+                return True, self._reply(("open_url", url))
+            m = re.match(r"^play\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
+                return True, self._reply(("open_url", url))
+            m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(m.group(1))
+                return True, self._reply(("open_url", url))
+
             # Calculate
             m = re.match(r"^(?:calculate|calc|compute)\s+(.+)$", raw, re.IGNORECASE)
             if m:
@@ -587,6 +743,11 @@ class AutomationManager:
             m = re.match(r"^(?:create|make)\s+(?:a\s+)?(?:new\s+)?folder\s+(?:called\s+|named\s+)?(.+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("create_folder", m.group(1)))
+
+            # Open a file by name (search user folders, then open first match)
+            m = re.match(r"^(?:open|show)\s+(?:the\s+)?file\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_file", m.group(1)))
 
             # Open folder / project / url / app
             m = re.match(r"^open\s+(?:the\s+)?(?:folder|directory)\s+(.+)$", raw, re.IGNORECASE)
@@ -612,6 +773,10 @@ class AutomationManager:
                 key = target.lower()
                 if key in _SITE_MAP:
                     return True, self._reply(("open_url", _SITE_MAP[key]))
+                if key in _FOLDER_MAP:
+                    return True, self._reply(("open_folder", _FOLDER_MAP[key]))
+                if key in ("this pc", "my computer", "computer"):
+                    return True, self._reply(("open_app", "explorer"))
                 if key.startswith(("http://", "https://")) or key.startswith("www.") \
                         or key.endswith((".com", ".org", ".net", ".io", ".in", ".co", ".dev")):
                     return True, self._reply(("open_url", target))
@@ -679,6 +844,20 @@ class AutomationManager:
                 return open_url(arg)
             if name == "open_app":
                 return open_app(arg)
+            if name == "open_file":
+                results = search_files(arg, roots=self._roots, max_results=1)
+                if not results:
+                    return f"No file found matching '{arg}'."
+                os.startfile(results[0])  # type: ignore[attr-defined]
+                return f"Opened {results[0]}."
+            if name == "media":
+                return press_media_key(arg)
+            if name == "hotkey":
+                keys, reply = arg
+                send_hotkey(list(keys))
+                return reply
+            if name == "screenshot":
+                return take_screenshot()
             if name == "close_app":
                 return self._queue_confirmation(
                     f"close the application '{arg}'", lambda: close_app(arg)

@@ -199,6 +199,7 @@ class VoiceEngine:
     Callbacks (set by the UI; called from background threads):
         on_wake_word()          — wake phrase detected
         on_listening_start()    — mic opened for full capture
+        on_listening_end()      — capture finished
         on_transcript(text)     — STT result ready
         on_tts_start()          — TTS about to play
         on_tts_end()            — TTS playback finished
@@ -232,6 +233,7 @@ class VoiceEngine:
         # Callbacks
         self.on_wake_word:       Callable[[], None]       | None = None
         self.on_listening_start: Callable[[], None]       | None = None
+        self.on_listening_end:   Callable[[], None]       | None = None
         self.on_transcript:      Callable[[str], None]    | None = None
         self.on_tts_start:       Callable[[], None]       | None = None
         self.on_tts_end:         Callable[[], None]       | None = None
@@ -243,6 +245,11 @@ class VoiceEngine:
         self._listening = False
         self._speaking  = False
         self._noise_floor = 0.012   # normalized RMS of room noise
+        # After speech / wake handling, ignore audio until this timestamp so
+        # TTS echo and leftover chunks cannot re-trigger the assistant.
+        self._resume_after = 0.0
+        self._last_queued_text = ""
+        self._last_queued_at = 0.0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -375,16 +382,28 @@ class VoiceEngine:
                 callback=_cb,
             ):
                 logger.info("Wake-word mic stream open. Listening for %r…", self._wake_phrase)
-                while self._running:
-                    # Skip while actively listening (full capture) or speaking
-                    if self._listening or self._speaking:
+                def _drain() -> None:
+                    while True:
                         try:
-                            audio_q.get(timeout=0.1)
+                            audio_q.get_nowait()
                         except queue.Empty:
-                            pass
+                            break
+
+                while self._running:
+                    # Skip while actively listening (full capture), speaking,
+                    # or during the short post-speech cooldown. Drain every
+                    # queued chunk so old audio (including TTS echo) is never
+                    # re-transcribed after we re-arm.
+                    if (
+                        self._listening
+                        or self._speaking
+                        or time.time() < self._resume_after
+                    ):
+                        _drain()
                         ring.clear()
                         ring_len = 0
                         since_eval = 0
+                        time.sleep(0.05)
                         continue
 
                     try:
@@ -443,22 +462,26 @@ class VoiceEngine:
                         )
                         logger.info("Wake phrase %r detected! Remainder: %r",
                                     self._wake_phrase, command)
+                        # Drop everything already recorded so this phrase and
+                        # command are handled only once.
+                        _drain()
                         ring.clear()
                         ring_len = 0
                         since_eval = 0
+                        self._resume_after = time.time() + 2.0
                         if self.on_wake_word:
                             self.on_wake_word()
                         if len(command.split()) >= 1:
                             # One-breath command: "hey shubh open youtube"
                             if self.on_transcript:
                                 self.on_transcript(command)
-                            time.sleep(1.5)
+                            time.sleep(0.3)
                         else:
                             # Wake word only: capture the next sentence
                             self.start_listening(wait_for_speech=True)
                             while self._listening and self._running:
                                 time.sleep(0.1)
-                            time.sleep(0.5)
+                            time.sleep(0.3)
 
         except Exception as exc:
             logger.error("Wake-word detection error: %s", exc)
@@ -472,6 +495,7 @@ class VoiceEngine:
         """Open mic, record until silence, run Whisper STT. Non-blocking."""
         if self._listening:
             return
+        self._listening = True   # set before thread start to avoid races
         threading.Thread(
             target=self._record_and_transcribe,
             args=(wait_for_speech,),
@@ -480,7 +504,6 @@ class VoiceEngine:
         ).start()
 
     def _record_and_transcribe(self, wait_for_speech: bool = False) -> None:
-        self._listening = True
         if self.on_listening_start:
             self.on_listening_start()
 
@@ -574,6 +597,9 @@ class VoiceEngine:
             self._emit_error(f"Speech recognition error: {exc}")
         finally:
             self._listening = False
+            self._resume_after = max(self._resume_after, time.time() + 0.5)
+            if self.on_listening_end:
+                self.on_listening_end()
 
     # ------------------------------------------------------------------
     # TTS
@@ -583,6 +609,13 @@ class VoiceEngine:
         """Queue text for TTS playback (non-blocking)."""
         if not text.strip():
             return
+        # Never repeat the same line twice in a row by accident.
+        now = time.time()
+        if text == self._last_queued_text and now - self._last_queued_at < 1.5:
+            logger.debug("Skipping duplicate TTS line: %r", text[:40])
+            return
+        self._last_queued_text = text
+        self._last_queued_at = now
         self._tts_queue.put(text)
 
     def _tts_worker(self) -> None:
@@ -621,6 +654,9 @@ class VoiceEngine:
             self._emit_error(f"Text-to-speech error: {exc}")
         finally:
             self._speaking = False
+            # Hold off wake-word detection briefly so the mic does not hear
+            # the tail of our own voice as a new command.
+            self._resume_after = max(self._resume_after, time.time() + 0.9)
             if self.on_tts_end:
                 self.on_tts_end()
 

@@ -49,6 +49,7 @@ class _ResponseBridge(QObject):
     listening_started = Signal()
     screen_ready = Signal(str, str)        # (answer, error)
     online_ready = Signal(str, str)        # (answer_with_sources, error)
+    notice = Signal(str)                  # silent notice bubble (no speech)
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +117,9 @@ class ChatPanel(QWidget):
 
     # Emitted when the character should switch animation state
     animation_state_changed = Signal(str)
+    # Emitted when the mic opens for listening (use for chime / aura hooks)
+    listening_started = Signal()
+    listening_ended = Signal()
 
     def __init__(
         self,
@@ -143,8 +147,11 @@ class ChatPanel(QWidget):
         self._bridge.tts_ended.connect(self._on_tts_ended)
         self._bridge.voice_error.connect(self._on_voice_error)
         self._bridge.listening_started.connect(self._on_listening_started)
+        self._bridge.listening_ended.connect(self._on_listening_ended)
         self._bridge.screen_ready.connect(self._on_screen_result)
         self._bridge.online_ready.connect(self._on_online_result)
+        self._bridge.notice.connect(self._on_notice)
+        self._thinking = False
 
         # Wire voice engine callbacks → bridge signals
         if self._voice is not None:
@@ -153,7 +160,8 @@ class ChatPanel(QWidget):
             self._voice.on_tts_end = lambda: self._bridge.tts_ended.emit()
             self._voice.on_error = lambda m: self._bridge.voice_error.emit(m)
             self._voice.on_listening_start = lambda: self._bridge.listening_started.emit()
-            # Wake word: bring the chat forward and show the listening state
+            self._voice.on_listening_end = lambda: self._bridge.listening_ended.emit()
+            # Wake word: show the listening state (never open the chat window)
             self._voice.on_wake_word = lambda: self._bridge.listening_started.emit()
 
         self._setup_window()
@@ -308,7 +316,8 @@ class ChatPanel(QWidget):
             if handled:
                 self._add_bubble(text, "user")
                 self._add_bubble(reply, "assistant")
-                self._speak_if_enabled(reply)
+                if not self._speak_if_enabled(reply):
+                    self.animation_state_changed.emit("idle")
                 return
         # Recognise online requests and route them to web research
         if self._researcher is not None and self._is_online_request(text):
@@ -326,16 +335,8 @@ class ChatPanel(QWidget):
 
         self._brain.send_message(text, callback=_callback)
 
-    def _bring_to_front(self) -> None:
-        """Show and raise the chat window (used for voice/AI replies)."""
-        if not self.isVisible():
-            self.show()
-        self.raise_()
-        self.activateWindow()
-
     @Slot(str, str)
     def _on_response(self, text: str, error: str) -> None:
-        self._bring_to_front()
         self._set_ui_thinking(False)
         if error:
             self._add_bubble(f"⚠ {error}", "error")
@@ -423,12 +424,19 @@ class ChatPanel(QWidget):
         self._send()
 
     def show_notice(self, text: str) -> None:
-        """Show a short assistant notice (safe from any thread)."""
-        self._bridge.screen_ready.emit(text, "")
+        """Show a silent notice bubble (no speech, no chat auto-open)."""
+        self._bridge.notice.emit(text)
 
-    def _speak_if_enabled(self, text: str) -> None:
+    @Slot(str)
+    def _on_notice(self, text: str) -> None:
+        if text.strip():
+            self._add_bubble(text, "assistant")
+
+    def _speak_if_enabled(self, text: str) -> bool:
         if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
             self._voice.speak(text[:600])
+            return True
+        return False
 
     # ------------------------------------------------------------------
     # Online research (Phase 10)
@@ -546,6 +554,7 @@ class ChatPanel(QWidget):
         )
 
     def _set_ui_thinking(self, thinking: bool) -> None:
+        self._thinking = thinking
         self._send_btn.setEnabled(not thinking)
         self._input.setEnabled(not thinking)
         if thinking:
@@ -596,8 +605,7 @@ class ChatPanel(QWidget):
 
     @Slot(str)
     def _on_transcript(self, text: str) -> None:
-        """STT finished — treat transcript as typed input."""
-        self._bring_to_front()
+        """STT finished — treat transcript as typed input (chat stays hidden)."""
         if self.on_user_activity is not None:
             try:
                 self.on_user_activity()
@@ -611,10 +619,19 @@ class ChatPanel(QWidget):
 
     @Slot()
     def _on_listening_started(self) -> None:
-        self._bring_to_front()
         self._mic_btn.setText("⏺")
         self._mic_btn.setEnabled(True)
         self.animation_state_changed.emit("listening")
+        self.listening_started.emit()
+
+    @Slot()
+    def _on_listening_ended(self) -> None:
+        self._mic_btn.setText("🎤")
+        self._mic_btn.setEnabled(True)
+        self.listening_ended.emit()
+        speaking = self._voice is not None and self._voice.is_speaking
+        if not self._thinking and not speaking and self._voice is not None:
+            self.animation_state_changed.emit("idle")
 
     @Slot()
     def _on_tts_started(self) -> None:

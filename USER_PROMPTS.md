@@ -283,3 +283,19 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Automation: site map for "open up my youtube", "open my github", "go to linkedin", domains.
 - Online: Bing HTML search (DDG was 403), Bing browser search, job-board links for job requests, query cleaning.
 - 117/117 tests pass. App ran and screenshots showed the smaller character walking across the desktop. Updated TECHNICAL_DECISIONS.md (TD-020). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 41 — 2026-12-30 (No chat auto-open, no random speech, listening aura + chime, smarter commands)
+
+**User Prompt (verbatim):** `bro first of all i dont want its chat box open agagin and again and its start randomly speaking not on my command aslo its not listenning anything that open my browser my this or that 1 . ( it just speak and respond and when i speak it must just listen and do whatever i want ) 2 . ( when i speak make a small aura type thing around it while listening which make opening sound that i know and dont make that chat companion open up for that its irratating ) 3 . ( its strted speaking randomly on its own and if its listenning then onlyt hat or when speaking saying words repeadtly ) 4 .( make it smarter man its to annoying it doesnt perform any task) 5 . ( it only respond when i speak and it must just say hello what can i do for u today) also make it smart and an actuall ai companion which can do anything over my screen on command`
+
+**Requirement:** Chat must not auto-open; no random speech; listen and act on voice commands; small aura + opening sound while listening; fix repeated words; perform real tasks; fixed greeting "Hello, what can I do for you today?".
+
+**Action:**
+- ChatPanel no longer auto-shows on wake, transcript, or replies; only tray/right-click "Open chat" opens it. Behaviour/reminder notices use a silent bubble signal (no speech).
+- Fixed greeting: `GREETINGS` is now the single line; app speaks it once when TTS is ready.
+- Voice engine: wake loop drains queued audio after trigger/capture/speech and waits for a post-TTS cooldown, stopping re-trigger and repeated words; `speak()` skips duplicate lines within 1.5 s; added `on_listening_end` UI reset.
+- QML: pulsing aura around the character while listening; removed the Listening/Speaking text plate. App plays a short two-tone chime on listen start; animation idle state now applied correctly.
+- Automation: filler cleanup; YouTube/Google search and "play X on youtube"; folders/files; media/volume keys; screenshot; show desktop, lock, copy/paste/undo/save, tabs, scroll; time/date. Updated AI system prompt to know its capabilities and answer briefly for speech.
+- 117/117 tests pass. Command routing checked with mocks; QML loaded clean in smoke run. Updated TECHNICAL_DECISIONS.md (TD-021). Committed and pushed to `origin/main`.

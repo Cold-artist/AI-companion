@@ -90,6 +90,59 @@ Rectangle {
         }
     }
 
+    // Small pulsing aura around the character while it listens
+    Item {
+        id: listenAura
+        anchors.centerIn: parent
+        width: Math.min(sceneRoot.width, sceneRoot.height) * 0.96
+        height: width
+        visible: sceneRoot.animationState === "listening"
+        z: 0
+
+        Rectangle {
+            id: auraGlow
+            anchors.centerIn: parent
+            width: parent.width * 0.86
+            height: width
+            radius: width / 2
+            color: "#265aa8ff"
+            border.color: "#aa7fc4ff"
+            border.width: 2
+            opacity: 0.75
+        }
+        Rectangle {
+            id: auraRing
+            anchors.centerIn: parent
+            width: parent.width * 0.62
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.color: "#cc9bd8ff"
+            border.width: 1.5
+            opacity: 0.6
+        }
+        SequentialAnimation {
+            running: listenAura.visible
+            loops: Animation.Infinite
+            ParallelAnimation {
+                NumberAnimation { target: auraGlow; property: "scale"; from: 0.92; to: 1.06; duration: 650; easing.type: Easing.InOutSine }
+                NumberAnimation { target: auraGlow; property: "opacity"; from: 0.55; to: 0.95; duration: 650; easing.type: Easing.InOutSine }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: auraGlow; property: "scale"; from: 1.06; to: 0.92; duration: 650; easing.type: Easing.InOutSine }
+                NumberAnimation { target: auraGlow; property: "opacity"; from: 0.95; to: 0.55; duration: 650; easing.type: Easing.InOutSine }
+            }
+        }
+        SequentialAnimation {
+            running: listenAura.visible
+            loops: Animation.Infinite
+            NumberAnimation { target: auraRing; property: "scale"; from: 0.8; to: 1.15; duration: 1100; easing.type: Easing.OutSine }
+            NumberAnimation { target: auraRing; property: "opacity"; from: 0.7; to: 0.0; duration: 1100; easing.type: Easing.OutSine }
+            NumberAnimation { target: auraRing; property: "scale"; from: 0.8; to: 0.8; duration: 1 }
+            NumberAnimation { target: auraRing; property: "opacity"; from: 0.0; to: 0.7; duration: 1 }
+        }
+    }
+
     View3D {
         anchors.fill: parent
         camera: camera
@@ -183,21 +236,4 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        visible: sceneRoot.animationState === "listening" || sceneRoot.animationState === "talking"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: 8
-        radius: 10
-        color: "#dd111820"
-        width: stateCue.implicitWidth + 20
-        height: stateCue.implicitHeight + 8
-        Text {
-            id: stateCue
-            anchors.centerIn: parent
-            color: "white"
-            font.pixelSize: 14
-            text: sceneRoot.animationState === "listening" ? "Listening…" : "Speaking…"
-        }
-    }
 }
