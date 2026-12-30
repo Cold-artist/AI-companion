@@ -35,10 +35,14 @@ def attach_leg_pivots(qml_path: Path) -> None:
     pivot_defs = {
         "leftLegPivot": (-0.2, 1.50, 0.0),
         "rightLegPivot": (0.2, 1.50, 0.0),
+        "lowerArmPivot": (0.48, 2.48, 0.0),
+        "raisedArmPivot": (-0.48, 2.48, 0.0),
     }
     groups = {
         "leftLegPivot": ["left_trouser_leg", "left_sneaker", "left_sneaker_sole", "left_lace_1", "left_lace_2", "left_lace_3"],
         "rightLegPivot": ["right_trouser_leg", "right_sneaker", "right_sneaker_sole", "right_lace_1", "right_lace_2", "right_lace_3"],
+        "lowerArmPivot": ["lower_upper_sleeve", "lower_forearm", "hand_resting_at_pocket"],
+        "raisedArmPivot": ["raised_upper_sleeve", "raised_forearm", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4"],
     }
     replacements: dict[int, tuple[int, str]] = {}
     for pivot_id, model_ids in groups.items():
@@ -77,6 +81,8 @@ def attach_leg_pivots(qml_path: Path) -> None:
     aliases = (
         "    property alias leftLegPivotNode: leftLegPivot\n"
         "    property alias rightLegPivotNode: rightLegPivot\n"
+        "    property alias lowerArmPivotNode: lowerArmPivot\n"
+        "    property alias raisedArmPivotNode: raisedArmPivot\n"
     )
     if root_marker not in text:
         raise RuntimeError("Unexpected Balsam root layout")

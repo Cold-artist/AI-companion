@@ -11,6 +11,7 @@
 
 - Added reproducible leg pivots in `assets/character/convert_for_qt.py`. It groups each trouser leg, sneaker, sole, and laces around a hip pivot while preserving world positions.
 - Updated the QML walking cycle to swing the left/right leg pivots in opposition, alongside the existing body shift/rock.
+- Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
 - Regenerated Balsam QML/mesh assets and verified the component loads as `Ready` with no QML errors during the walking/idle state switch.
 - App smoke test exits 0; all 6 existing tests pass.
 
@@ -20,20 +21,20 @@
 - Rendering stack: Blender 5.3.1 exports GLB; `assets/character/convert_for_qt.py` uses PySide6 Balsam to generate the tracked QML/mesh component loaded by `src/companion/ui/character_scene.qml`. RuntimeLoader remains as fallback.
 - `src/companion/character_view.py` creates the QQuickWidget and left-dragging the view moves its host window.
 - `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking in a state selector.
-- QML animates the whole model for idle/body sway and sitting/sleeping/waking transforms. Walking now swings both leg mesh groups around hip pivots in opposition; arms are still static.
+- QML animates the whole model for idle/body sway and sitting/sleeping/waking transforms. Walking now swings both leg and arm mesh groups around pivots.
 - Talking changes the QML mouth mesh. Listening/Talking and other non-idle states show a cue badge.
 - The Blender script writes `data/character_preview.png` for local review; `data/` is gitignored and must not be committed.
 
 ## Known Limitations
 
 - Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
-- Walking/sitting/sleeping/waking use root transforms; natural limb gait and physically convincing sitting/sleeping are not implemented.
+- Walking has pivot-driven arm/leg motion; sitting/sleeping/waking still use whole-model transforms and need more natural pose work.
 - Facial expression support is currently only a mouth shape change for Talking. Listening does not yet affect the face; no eye/brow expression set exists.
 - Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
 ## Exact Next Task
 
-Continue Phase 3 only. Add named upper-arm/forearm pivot groups in the Balsam postprocessor and swing them opposite the leg cycle. Verify the visual gait, then refine the sitting/sleeping poses and add basic eye/brow expressions. Keep RuntimeLoader fallback, all state selector options, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Inspect the arm/leg gait visually on the native desktop and adjust amplitude/timing. Then refine sitting/sleeping poses and add basic eye/brow expressions. Keep RuntimeLoader fallback, all state selector options, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
@@ -44,6 +45,7 @@ Continue Phase 3 only. Add named upper-arm/forearm pivot groups in the Balsam po
 - Balsam CLI conversion of the GLB — generated a QML component and 60 mesh assets under ignored `data/quick3d_test/`.
 - Reproducible Balsam-generated component in the app — `Ready`, state cycle valid, no QML errors.
 - Reproducible pivot postprocessing — generated component has unique left/right leg pivot IDs; walking state/idle reset QML tested without errors.
+- Arm-pivot gait — generated component loads and walking/idle state switch succeeds with no QML errors; app smoke test and all 6 tests pass.
 - Drag pointer-delta check — host window position updated by expected delta.
 
 ## Dependencies and Environment

@@ -6,6 +6,8 @@ Node {
     objectName: "Root"
     property alias leftLegPivotNode: leftLegPivot
     property alias rightLegPivotNode: rightLegPivot
+    property alias lowerArmPivotNode: lowerArmPivot
+    property alias raisedArmPivotNode: raisedArmPivot
 
     // Resources
     PrincipledMaterial {
@@ -183,16 +185,7 @@ Node {
                 dark_wavy_hair_material
             ]
         }
-        Model {
-            id: hand_resting_at_pocket
-            objectName: "hand resting at pocket"
-            position: Qt.vector3d(0.47, 1.66, 0.21)
-            scale: Qt.vector3d(0.13, 0.16, 0.1)
-            source: "meshes/sphere_006_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
+
         Model {
             id: hood
             objectName: "hood"
@@ -365,26 +358,42 @@ Node {
                 ]
             }
         }
-        Model {
-            id: lower_forearm
-            objectName: "lower forearm"
-            position: Qt.vector3d(0.61, 1.95, 0.065)
-            rotation: Qt.quaternion(0.221402, 0.889498, -0.0965469, 0.387883)
-            scale: Qt.vector3d(1, 1, 1)
-            source: "meshes/cylinder_005_mesh.mesh"
-            materials: [
-                charcoal_bomber_jacket_material
-            ]
-        }
-        Model {
-            id: lower_upper_sleeve
-            objectName: "lower upper sleeve"
-            position: Qt.vector3d(0.58, 2.305, 0)
-            rotation: Qt.quaternion(-0.181492, -0.683418, -0.181492, 0.683418)
-            source: "meshes/cylinder_004_mesh.mesh"
-            materials: [
-                charcoal_bomber_jacket_material
-            ]
+
+        Node {
+            id: lowerArmPivot
+            objectName: "lowerArmPivot"
+            position: Qt.vector3d(0.48, 2.48, 0.0)
+            Model {
+                id: lower_upper_sleeve
+                objectName: "lower upper sleeve"
+                position: Qt.vector3d(0.1, -0.175, 0)
+                rotation: Qt.quaternion(-0.181492, -0.683418, -0.181492, 0.683418)
+                source: "meshes/cylinder_004_mesh.mesh"
+                materials: [
+                    charcoal_bomber_jacket_material
+                ]
+            }
+            Model {
+                id: lower_forearm
+                objectName: "lower forearm"
+                position: Qt.vector3d(0.13, -0.53, 0.065)
+                rotation: Qt.quaternion(0.221402, 0.889498, -0.0965469, 0.387883)
+                scale: Qt.vector3d(1, 1, 1)
+                source: "meshes/cylinder_005_mesh.mesh"
+                materials: [
+                    charcoal_bomber_jacket_material
+                ]
+            }
+            Model {
+                id: hand_resting_at_pocket
+                objectName: "hand resting at pocket"
+                position: Qt.vector3d(-0.01, -0.82, 0.21)
+                scale: Qt.vector3d(0.13, 0.16, 0.1)
+                source: "meshes/sphere_006_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
         }
         Model {
             id: neck
@@ -431,26 +440,84 @@ Node {
                 charcoal_bomber_jacket_material
             ]
         }
-        Model {
-            id: raised_forearm
-            objectName: "raised forearm"
-            position: Qt.vector3d(-0.74, 3.045, 0.005)
-            rotation: Qt.quaternion(0.745369, 0.0802657, -0.657998, 0.0708572)
-            scale: Qt.vector3d(1, 1, 1)
-            source: "meshes/cylinder_007_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
-        Model {
-            id: raised_upper_sleeve
-            objectName: "raised upper sleeve"
-            position: Qt.vector3d(-0.59, 2.67, 0)
-            rotation: Qt.quaternion(0.682903, 0.183422, -0.682903, 0.183422)
-            source: "meshes/cylinder_006_mesh.mesh"
-            materials: [
-                charcoal_bomber_jacket_material
-            ]
+
+        Node {
+            id: raisedArmPivot
+            objectName: "raisedArmPivot"
+            position: Qt.vector3d(-0.48, 2.48, 0.0)
+            Model {
+                id: raised_upper_sleeve
+                objectName: "raised upper sleeve"
+                position: Qt.vector3d(-0.11, 0.19, 0)
+                rotation: Qt.quaternion(0.682903, 0.183422, -0.682903, 0.183422)
+                source: "meshes/cylinder_006_mesh.mesh"
+                materials: [
+                    charcoal_bomber_jacket_material
+                ]
+            }
+            Model {
+                id: raised_forearm
+                objectName: "raised forearm"
+                position: Qt.vector3d(-0.26, 0.565, 0.005)
+                rotation: Qt.quaternion(0.745369, 0.0802657, -0.657998, 0.0708572)
+                scale: Qt.vector3d(1, 1, 1)
+                source: "meshes/cylinder_007_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+            Model {
+                id: waving_palm
+                objectName: "waving palm"
+                position: Qt.vector3d(-0.3, 0.86, 0.01)
+                scale: Qt.vector3d(0.16, 0.18, 0.1)
+                source: "meshes/sphere_007_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+            Model {
+                id: wave_finger_1
+                objectName: "wave finger 1"
+                position: Qt.vector3d(-0.4275, 0.995, 0.01)
+                rotation: Qt.quaternion(0.706229, 0.0352237, -0.706229, 0.0352238)
+                scale: Qt.vector3d(1, 1, 1)
+                source: "meshes/cylinder_008_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+            Model {
+                id: wave_finger_2
+                objectName: "wave finger 2"
+                position: Qt.vector3d(-0.3475, 1.02, 0.01)
+                rotation: Qt.quaternion(0.706612, 0.0264607, -0.706612, 0.0264608)
+                source: "meshes/cylinder_009_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+            Model {
+                id: wave_finger_3
+                objectName: "wave finger 3"
+                position: Qt.vector3d(-0.2675, 1.02, 0.01)
+                rotation: Qt.quaternion(0.706612, 0.0264607, -0.706612, 0.0264608)
+                source: "meshes/cylinder_010_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+            Model {
+                id: wave_finger_4
+                objectName: "wave finger 4"
+                position: Qt.vector3d(-0.1875, 0.995, 0.01)
+                rotation: Qt.quaternion(0.706229, 0.0352238, -0.706229, 0.0352234)
+                scale: Qt.vector3d(1, 1, 1)
+                source: "meshes/cylinder_011_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
         }
         Model {
             id: ribbed_sleeve_cuff
@@ -638,58 +705,11 @@ Node {
                 dark_eyes_material
             ]
         }
-        Model {
-            id: wave_finger_1
-            objectName: "wave finger 1"
-            position: Qt.vector3d(-0.9075, 3.475, 0.01)
-            rotation: Qt.quaternion(0.706229, 0.0352237, -0.706229, 0.0352238)
-            scale: Qt.vector3d(1, 1, 1)
-            source: "meshes/cylinder_008_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
-        Model {
-            id: wave_finger_2
-            objectName: "wave finger 2"
-            position: Qt.vector3d(-0.8275, 3.5, 0.01)
-            rotation: Qt.quaternion(0.706612, 0.0264607, -0.706612, 0.0264608)
-            source: "meshes/cylinder_009_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
-        Model {
-            id: wave_finger_3
-            objectName: "wave finger 3"
-            position: Qt.vector3d(-0.7475, 3.5, 0.01)
-            rotation: Qt.quaternion(0.706612, 0.0264607, -0.706612, 0.0264608)
-            source: "meshes/cylinder_010_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
-        Model {
-            id: wave_finger_4
-            objectName: "wave finger 4"
-            position: Qt.vector3d(-0.6675, 3.475, 0.01)
-            rotation: Qt.quaternion(0.706229, 0.0352238, -0.706229, 0.0352234)
-            scale: Qt.vector3d(1, 1, 1)
-            source: "meshes/cylinder_011_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
-        Model {
-            id: waving_palm
-            objectName: "waving palm"
-            position: Qt.vector3d(-0.78, 3.34, 0.01)
-            scale: Qt.vector3d(0.16, 0.18, 0.1)
-            source: "meshes/sphere_007_mesh.mesh"
-            materials: [
-                warm_skin_material
-            ]
-        }
+
+
+
+
+
         Model {
             id: zip_pull
             objectName: "zip pull"
