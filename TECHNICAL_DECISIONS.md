@@ -198,3 +198,14 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **UI wiring:** app.py uses a `QObject` signal bridge (`_BehaviourBridge`) so state/expression changes apply on the Qt main thread; messages go to chat via `show_notice`; `ChatPanel.on_user_activity` calls `notify_interaction()` on send/voice input; app-change callback feeds both brain and behaviour engine.
 - **Not implemented:** "look towards the mouse" — the current QML scene has no eye/gaze property; deferred to Phase 13.
 - **Tests:** 13 new tests in `TestPhase12BehaviourEngine`; 101/101 pass. GUI animation wiring not visually checked.
+
+---
+
+## TD-018 — Phase 13 Optimisation & Stability (implemented)
+- **Date:** 2026-12-30
+- **TTS fix:** piper-tts 1.9.3 API changed. `PiperVoice.load()` no longer accepts `data_path` / `download_onnx`, and `to_stream()` was removed. Fixed `voice_engine.py`: download via `piper.download_voices.download_voice(voice, dir)` when the `.onnx` file is missing, load with `PiperVoice.load(model_path)`, and synthesise with `voice.synthesize(text)` collecting `AudioChunk.audio_int16_bytes` through helper `_synthesise_pcm()`. Live check: voice loaded, 2.02 s of PCM generated for a test sentence.
+- **Animation/framing fix:** character scene scale raised from 0.82 to 0.95, camera moved from z=12 to z=10.5, antialiasing quality lowered from High to Medium (some GPU savings). Verified by desktop screenshot: character renders larger and fully inside the overlay.
+- **GPU/model lifecycle:** added `ai.keep_alive` config (default `"5m"`) and pass it in Ollama chat payloads so models unload predictably when unused.
+- **Startup/threading:** model loads, wake-word detection delay, and behaviour loops stay in background daemon threads; shutdown stops behaviour, reminders, voice, screen, awareness, memory, brain.
+- **Tests:** 8 new tests in `TestPhase13StabilityOptimisation` (TTS helper API, no old Piper calls, keep_alive config, QML pivot aliases exist, framing values, 300 behaviour ticks stable, 150-message memory run, offline calculator/behaviour). Total 109/109 pass.
+- **Still open:** gaze/look-at-mouse is not implemented (QML has no gaze property). Long-running soak beyond the 300-tick unit run was not measured.

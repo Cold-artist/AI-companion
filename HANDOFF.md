@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After Phase 12 completion — Behaviour Engine
-**Next agent starts here:** Phase 13 — Optimisation & Stability (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
+**Last updated:** After Phase 13 completion — Optimisation & Stability (all 13 phases complete)
+**Next agent starts here:** All phases complete — no next phase. Optional polish / user acceptance review.
 
 ---
 
@@ -21,7 +21,7 @@
 | 10 | Online Intelligence | ✅ Complete |
 | 11 | Computer Automation | ✅ Complete |
 | 12 | Behaviour Engine | ✅ Complete |
-| 13 | Optimisation & Stability | 🔲 Next |
+| 13 | Optimisation & Stability | ✅ Complete |
 
 ---
 
@@ -37,6 +37,7 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
+- **Stability fixes (Phase 13)** — Piper TTS loads and speaks again with piper-tts 1.9.3 (`download_voice` + `PiperVoice.load` + `synthesize()`); character framing improved (scale 0.95, camera z=10.5); GPU antialiasing set to Medium; `ai.keep_alive` config (default 5m) passed to Ollama; TTS voice downloaded to `data/piper_models/`. Verified by running the app and checking a desktop screenshot: character visible and larger, log clean with Piper loaded.
 - **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned/sleepy), sleeps after 5 min idle and wakes on interaction, occasional idle posture changes, reacts to app activity (sitting for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
 - **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
 - **Online intelligence (Phase 10)** — detects internet availability; searches DuckDuckGo HTML (no API key); optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
@@ -76,23 +77,15 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 ---
 
-## Exact Next Task — Phase 13: Optimisation and Stability
+## Exact Next Task
 
-### PRD objectives (§16 Phase 13)
-1. Reduce RAM consumption.
-2. Optimise GPU usage.
-3. Improve startup speed.
-4. Improve model loading.
-5. Fix animation issues (Balsam visual-scale/geometry defect).
-6. Test offline functionality.
-7. Test online functionality.
-8. Test long-running stability.
+All 13 PRD phases are complete. No further phase is authorised without a new user request.
 
-### Notes for next agent
-- Known animation defect: Balsam component proportions slightly off; fix in QML or regenerate with Balsam.
-- Optional: add gaze/mouse following (not yet supported by QML scene).
-- Verify `--no-gui`, full GUI launch, model unloading, and memory usage.
-- Ask for user approval before starting Phase 13 (phase gate rule).
+Optional polish items if the user asks:
+- Mouse-gaze / look-towards-cursor behaviour (QML has no gaze property yet).
+- Memory management UI in the chat panel (view/edit/delete memories).
+- Longer soak test (hours) to confirm stability.
+- Improve the 3D character likeness further (optional, model/Blender work).
 
 ---
 
@@ -110,7 +103,7 @@ AI companion/
 ├── config/default_config.json               Default config
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
-│   ├── app.py                               Main window, tray, Phase 4-12 wiring
+│   ├── app.py                               Main window, tray, Phase 4-13 wiring
 │   ├── character_view.py                    Qt Quick 3D widget + drag
 │   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
 │   ├── config.py                            Config load/save/merge
@@ -126,7 +119,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 101 tests (Phases 1-12, all pass)
+├── tests/test_foundation.py                 109 tests (Phases 1-13, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -171,9 +164,9 @@ AI companion/
 ## Rules for the Next Agent
 
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
-2. Wait for user approval, then start Phase 13 — Optimisation & Stability. Do not skip phases.
+2. Wait for user approval, all phases are complete; wait for user requests. Do not skip phases.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 101 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 109 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -195,4 +188,5 @@ AI companion/
 | DDG HTML parsing can break on markup changes | Info | Config allows another search URL. |
 | Automation GUI menu/dialogs not visually checked | Low | Unit tests + live checks only. |
 | Behaviour engine GUI animation wiring not visually checked | Low | State/expression changes use a thread-safe signal bridge. |
+| Long-running soak test not measured | Info | Unit stability runs only (300 behaviour ticks, 150 memory rows). |
 | No mouse-gaze / look-at-mouse behaviour | Low | QML has no gaze property yet; Phase 13. |

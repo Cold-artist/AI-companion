@@ -1116,5 +1116,90 @@ class TestPhase12BehaviourEngine(unittest.TestCase):
             self.assertEqual(cfg.get("behaviour.sleep_after_sec"), 300)
 
 
+
+class TestPhase13StabilityOptimisation(unittest.TestCase):
+    """Regression checks for Phase 13 fixes and long-running stability."""
+
+    def test_tts_pcm_helper_uses_synthesize_api(self) -> None:
+        from companion.modules.voice_engine import _synthesise_pcm
+
+        class _Chunk:
+            audio_int16_bytes = b"\x01\x00\x02\x00"
+
+        class _Voice:
+            def synthesize(self, text):
+                self.text = text
+                yield _Chunk()
+                yield _Chunk()
+
+        pcm = _synthesise_pcm(_Voice(), "hi")
+        self.assertEqual(pcm, b"\x01\x00\x02\x00" * 2)
+
+    def test_voice_engine_has_no_old_piper_calls(self) -> None:
+        """Guard against regressing to the broken piper-tts API usage."""
+        text = (PROJECT_ROOT / "src" / "companion" / "modules" / "voice_engine.py").read_text(encoding="utf-8")
+        self.assertNotIn("data_path=", text)
+        self.assertNotIn("download_onnx=", text)
+        self.assertNotIn("to_stream(", text)
+
+    def test_ai_keep_alive_config_default(self) -> None:
+        import tempfile
+        from companion.config import ConfigManager
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(user_path=Path(tmp) / "config.json")
+            self.assertEqual(cfg.get("ai.keep_alive"), "5m")
+
+    def test_qml_pivot_aliases_match_scene(self) -> None:
+        """Every pivot node used in the scene must exist in the Balsam component."""
+        import re
+        scene = (PROJECT_ROOT / "src" / "companion" / "ui" / "character_scene.qml").read_text(encoding="utf-8")
+        comp = (PROJECT_ROOT / "src" / "companion" / "ui" / "character_asset" / "Shubh_companion.qml").read_text(encoding="utf-8")
+        used = set(re.findall(r"character\.(\w+PivotNode)", scene))
+        self.assertTrue(used)
+        for name in used:
+            self.assertIn(f"property alias {name}:", comp, f"Missing alias {name}")
+
+    def test_qml_view_framing_values(self) -> None:
+        scene = (PROJECT_ROOT / "src" / "companion" / "ui" / "character_scene.qml").read_text(encoding="utf-8")
+        self.assertIn("Qt.vector3d(0, 2.0, 10.5)", scene)
+        self.assertIn("Qt.vector3d(0.95, 0.95, 0.95)", scene)
+        self.assertIn("SceneEnvironment.Medium", scene)
+
+    def test_behaviour_engine_long_run_is_stable(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b._greet_pending = False
+        messages: list = []
+        b.on_message = messages.append
+        for _ in range(300):
+            b.tick()
+        # Message volume stays bounded (break reminders have a cooldown)
+        self.assertLessEqual(len(messages), 1)
+
+    def test_memory_engine_many_messages(self) -> None:
+        import tempfile
+        from companion.modules.memory_engine import MemoryEngine
+        with tempfile.TemporaryDirectory() as tmp:
+            mem = MemoryEngine(db_path=Path(tmp) / "m.db")
+            mem.start()
+            for i in range(150):
+                mem.add_message("s", "user" if i % 2 == 0 else "assistant", f"msg {i}")
+            msgs = mem.get_conversation("s", limit=50)
+            self.assertEqual(len(msgs), 50)
+            self.assertEqual(msgs[-1]["content"], "msg 149")
+            mem.stop()
+
+    def test_offline_features_work_without_internet(self) -> None:
+        from companion.modules.automation import AutomationManager
+        from companion.modules.behaviour_engine import BehaviourEngine
+        a = AutomationManager()
+        handled, reply = a.execute("calculate 12 * 12")
+        self.assertTrue(handled)
+        self.assertIn("144", reply)
+        b = BehaviourEngine()
+        b.notify_task_completed()
+        self.assertEqual(b.mood, "happy")
+
+
 if __name__ == "__main__":
     unittest.main()

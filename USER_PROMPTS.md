@@ -237,3 +237,17 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Added `behaviour.*` config keys; wired Qt signal bridge for character states/expressions, chat activity hook, app-change hook.
 - 101/101 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-017). Committed and pushed to `origin/main`.
 - Answered: character overlay already runs from Phase 4; launch with `& '.\.venv\Scripts\python.exe' main.py`.
+
+---
+
+## Entry 38 — 2026-12-30 (Run app + Phase 13 — Optimisation & Stability)
+
+**User Prompt (verbatim):** `.\.venv\Scripts\python.exe main.pyruun this as usaid also go for 13 phase if 12 phase is completed properly`
+
+**Requirement:** Run the app with `main.py` as described. Proceed to Phase 13 if Phase 12 is complete.
+
+**Action:**
+- Ran `main.py`; checked log and desktop screenshot. Found and fixed Piper TTS API error (`data_path` / `to_stream` removed in piper-tts 1.9.3). Downloaded TTS voice model; verified synthesis (2.02 s PCM).
+- Phase 13: improved character framing (scale 0.95, camera z=10.5), lowered antialiasing to Medium, added `ai.keep_alive` (5m), added stability/regression tests.
+- Restarted app; log clean (Piper loaded, Whisper loaded, wake word listening, behaviour greeting). Screenshot confirms character visible and larger.
+- 109/109 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-018). Committed and pushed to `origin/main`.

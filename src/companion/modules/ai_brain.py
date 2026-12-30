@@ -272,6 +272,7 @@ class AiBrain:
             "model": self._model,
             "messages": messages,
             "stream": False,
+            "keep_alive": str(self._config.get("ai.keep_alive", "5m")) if self._config else "5m",
             "options": {
                 "num_predict": int(self._config.get("ai.num_predict", 512)) if self._config else 512,
                 "temperature": float(self._config.get("ai.temperature", 0.7)) if self._config else 0.7,

@@ -23,7 +23,7 @@ Rectangle {
                 || animationState === "listening" || animationState === "talking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 0)
-            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -35,7 +35,7 @@ Rectangle {
         } else if (animationState === "sitting") {
             activeCharacter.position = Qt.vector3d(0, -0.18, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 0)
-            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(45, 0, -12)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(35, 0, 12)
@@ -45,7 +45,7 @@ Rectangle {
         } else if (animationState === "sleeping") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
-            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -55,7 +55,7 @@ Rectangle {
         } else if (animationState === "waking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
-            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            activeCharacter.scale = Qt.vector3d(0.95, 0.95, 0.95)
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
@@ -115,13 +115,13 @@ Rectangle {
             clearColor: "transparent"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.High
+            antialiasingQuality: SceneEnvironment.Medium
         }
 
         PerspectiveCamera {
             id: camera
             objectName: "previewCamera"
-            position: Qt.vector3d(0, 2.0, 12)
+            position: Qt.vector3d(0, 2.0, 10.5)
             clipNear: 0.1
             clipFar: 100
             fieldOfView: 32
@@ -140,7 +140,7 @@ Rectangle {
             id: character
             objectName: "balsamCharacter"
             visible: sceneRoot.useBalsamComponent
-            scale: Qt.vector3d(0.82, 0.82, 0.82)
+            scale: Qt.vector3d(0.95, 0.95, 0.95)
 
             Behavior on position { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
             Behavior on eulerRotation { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
@@ -220,7 +220,7 @@ Rectangle {
             objectName: "characterRuntimeLoader"
             visible: !sceneRoot.useBalsamComponent
             source: characterModelUrl
-            scale: Qt.vector3d(0.82, 0.82, 0.82)
+            scale: Qt.vector3d(0.95, 0.95, 0.95)
 
             Model {
                 source: "#Sphere"

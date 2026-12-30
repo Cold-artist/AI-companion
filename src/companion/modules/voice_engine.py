@@ -64,6 +64,22 @@ SILENCE_DURATION        = 1.5    # seconds of silence to end recording
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
 
 
+def _synthesise_pcm(voice, text: str) -> bytes:
+    """Synthesise *text* to 16-bit PCM bytes using a PiperVoice instance.
+
+    piper-tts >= 1.9 exposes ``voice.synthesize(text)`` which yields
+    AudioChunk objects with an ``audio_int16_bytes`` property.
+    """
+    parts: list[bytes] = []
+    for chunk in voice.synthesize(text):
+        audio = getattr(chunk, "audio_int16_bytes", None)
+        if audio is None and hasattr(chunk, "audio_int16_array"):
+            audio = chunk.audio_int16_array.tobytes()
+        if audio:
+            parts.append(audio)
+    return b"".join(parts)
+
+
 # ---------------------------------------------------------------------------
 # Fuzzy phrase matcher
 # ---------------------------------------------------------------------------
@@ -210,11 +226,13 @@ class VoiceEngine:
         try:
             from piper.voice import PiperVoice
             PIPER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-            voice = PiperVoice.load(
-                PIPER_VOICE,
-                data_path=str(PIPER_MODELS_DIR),
-                download_onnx=True,
-            )
+            model_path = PIPER_MODELS_DIR / f"{PIPER_VOICE}.onnx"
+            if not model_path.is_file():
+                # piper-tts >= 1.9 downloads voices through download_voice()
+                from piper.download_voices import download_voice
+                logger.info("Downloading Piper voice '%s' (~65 MB)…", PIPER_VOICE)
+                download_voice(PIPER_VOICE, PIPER_MODELS_DIR)
+            voice = PiperVoice.load(model_path)
             self._piper = voice
             self._tts_ready = True
             logger.info("Piper TTS voice '%s' loaded.", PIPER_VOICE)
@@ -467,13 +485,8 @@ class VoiceEngine:
             if self.on_tts_start:
                 self.on_tts_start()
 
-            buf = io.BytesIO()
-            with self._piper.to_stream(text) as stream:
-                for audio_bytes in stream:
-                    buf.write(audio_bytes)
-
-            buf.seek(0)
-            raw = np.frombuffer(buf.read(), dtype=np.int16).astype(np.float32) / 32768.0
+            pcm = _synthesise_pcm(self._piper, text)
+            raw = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
             if raw.size == 0:
                 return
 

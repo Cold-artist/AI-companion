@@ -25,7 +25,8 @@
     "max_context_turns": 10,
     "inference_timeout": 120,
     "num_predict": 512,
-    "temperature": 0.7
+    "temperature": 0.7,
+    "keep_alive": "5m"
   },
   "voice": {
     "wake_phrase": "hey shubh",
