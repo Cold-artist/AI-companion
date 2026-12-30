@@ -12,6 +12,8 @@ Node {
     property alias rightBrowPivotNode: rightBrowPivot
     property alias leftEyePivotNode: leftEyePivot
     property alias rightEyePivotNode: rightEyePivot
+    property alias leftKneePivotNode: leftKneePivot
+    property alias rightKneePivotNode: rightKneePivot
 
     // Resources
     PrincipledMaterial {
@@ -72,17 +74,17 @@ Node {
         alphaMode: PrincipledMaterial.Opaque
     }
     PrincipledMaterial {
-        id: black_sneakers_material
-        objectName: "black sneakers"
-        baseColor: "#ff2c3038"
+        id: light_grey_sweatpants_material
+        objectName: "light grey sweatpants"
+        baseColor: "#ffc0c3c5"
         roughness: 0.7200000286102295
         cullMode: PrincipledMaterial.NoCulling
         alphaMode: PrincipledMaterial.Opaque
     }
     PrincipledMaterial {
-        id: light_grey_sweatpants_material
-        objectName: "light grey sweatpants"
-        baseColor: "#ffc0c3c5"
+        id: black_sneakers_material
+        objectName: "black sneakers"
+        baseColor: "#ff2c3038"
         roughness: 0.7200000286102295
         cullMode: PrincipledMaterial.NoCulling
         alphaMode: PrincipledMaterial.Opaque
@@ -114,7 +116,7 @@ Node {
             objectName: "ear"
             position: Qt.vector3d(-0.39, 3.19, 0.02)
             scale: Qt.vector3d(0.09, 0.14, 0.1)
-            source: "meshes/sphere_011_mesh.mesh"
+            source: "meshes/sphere_013_mesh.mesh"
             materials: [
                 warm_skin_material
             ]
@@ -124,13 +126,61 @@ Node {
             objectName: "ear.001"
             position: Qt.vector3d(0.39, 3.19, 0.02)
             scale: Qt.vector3d(0.09, 0.14, 0.1)
-            source: "meshes/sphere_015_mesh.mesh"
+            source: "meshes/sphere_017_mesh.mesh"
             materials: [
                 warm_skin_material
             ]
         }
-
-
+        Node {
+            id: leftEyePivot
+            objectName: "leftEyePivot"
+            position: Qt.vector3d(-0.15, 3.3, 0.35)
+            Model {
+                id: visible_eye_behind_lens
+                objectName: "visible eye behind lens"
+                position: Qt.vector3d(0, 0, -0.004)
+                scale: Qt.vector3d(0.075, 0.055, 0.025)
+                source: "meshes/sphere_014_mesh.mesh"
+                materials: [
+                    dark_eyes_material
+                ]
+            }
+            Model {
+                id: eye_glint
+                objectName: "eye glint"
+                position: Qt.vector3d(-0.01, 0.02, 0.019)
+                scale: Qt.vector3d(0.012, 0.012, 0.008)
+                source: "meshes/sphere_015_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+        }
+        Node {
+            id: rightEyePivot
+            objectName: "rightEyePivot"
+            position: Qt.vector3d(0.15, 3.3, 0.35)
+            Model {
+                id: visible_eye_behind_lens_001
+                objectName: "visible eye behind lens.001"
+                position: Qt.vector3d(0, 0, -0.004)
+                scale: Qt.vector3d(0.075, 0.055, 0.025)
+                source: "meshes/sphere_018_mesh.mesh"
+                materials: [
+                    dark_eyes_material
+                ]
+            }
+            Model {
+                id: eye_glint_001
+                objectName: "eye glint.001"
+                position: Qt.vector3d(0.01, 0.02, 0.019)
+                scale: Qt.vector3d(0.012, 0.012, 0.008)
+                source: "meshes/sphere_019_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
+        }
         Node {
             id: leftBrowPivot
             objectName: "leftBrowPivot"
@@ -140,7 +190,7 @@ Node {
                 objectName: "eyebrow"
                 position: Qt.vector3d(0, 0, 0)
                 scale: Qt.vector3d(0.13, 0.045, 0.035)
-                source: "meshes/sphere_014_mesh.mesh"
+                source: "meshes/sphere_016_mesh.mesh"
                 materials: [
                     dark_wavy_hair_material
                 ]
@@ -155,7 +205,7 @@ Node {
                 objectName: "eyebrow.001"
                 position: Qt.vector3d(0, 0, 0)
                 scale: Qt.vector3d(0.13, 0.045, 0.035)
-                source: "meshes/sphere_018_mesh.mesh"
+                source: "meshes/sphere_020_mesh.mesh"
                 materials: [
                     dark_wavy_hair_material
                 ]
@@ -166,7 +216,7 @@ Node {
             objectName: "face"
             position: Qt.vector3d(0, 3.2, 0.015)
             scale: Qt.vector3d(0.39, 0.46, 0.32)
-            source: "meshes/sphere_009_mesh.mesh"
+            source: "meshes/sphere_011_mesh.mesh"
             materials: [
                 warm_skin_material
             ]
@@ -176,18 +226,53 @@ Node {
             objectName: "hair cap"
             position: Qt.vector3d(0, 3.48, -0.02)
             scale: Qt.vector3d(0.43, 0.3, 0.34)
-            source: "meshes/sphere_010_mesh.mesh"
+            source: "meshes/sphere_012_mesh.mesh"
             materials: [
                 dark_wavy_hair_material
             ]
         }
-
+        Node {
+            id: lowerArmPivot
+            objectName: "lowerArmPivot"
+            position: Qt.vector3d(0.48, 2.48, 0.0)
+            Model {
+                id: lower_upper_sleeve
+                objectName: "lower upper sleeve"
+                position: Qt.vector3d(0.1, -0.175, 0)
+                rotation: Qt.quaternion(-0.181492, -0.683418, -0.181492, 0.683418)
+                source: "meshes/cylinder_004_mesh.mesh"
+                materials: [
+                    charcoal_bomber_jacket_material
+                ]
+            }
+            Model {
+                id: lower_forearm
+                objectName: "lower forearm"
+                position: Qt.vector3d(0.13, -0.53, 0.065)
+                rotation: Qt.quaternion(0.221402, 0.889498, -0.0965469, 0.387883)
+                scale: Qt.vector3d(1, 1, 1)
+                source: "meshes/cylinder_005_mesh.mesh"
+                materials: [
+                    charcoal_bomber_jacket_material
+                ]
+            }
+            Model {
+                id: hand_resting_at_pocket
+                objectName: "hand resting at pocket"
+                position: Qt.vector3d(-0.01, -0.82, 0.21)
+                scale: Qt.vector3d(0.13, 0.16, 0.1)
+                source: "meshes/sphere_008_mesh.mesh"
+                materials: [
+                    warm_skin_material
+                ]
+            }
+        }
         Model {
             id: hood
             objectName: "hood"
             position: Qt.vector3d(0, 2.7, -0.2)
             scale: Qt.vector3d(0.38, 0.34, 0.25)
-            source: "meshes/sphere_003_mesh.mesh"
+            source: "meshes/sphere_005_mesh.mesh"
             materials: [
                 dark_hoodie_material
             ]
@@ -208,7 +293,7 @@ Node {
             objectName: "hood drawstring tip"
             position: Qt.vector3d(-0.1, 2.23, 0.37)
             scale: Qt.vector3d(0.025, 0.04, 0.025)
-            source: "meshes/sphere_004_mesh.mesh"
+            source: "meshes/sphere_006_mesh.mesh"
             materials: [
                 subtle_jacket_details_material
             ]
@@ -218,7 +303,7 @@ Node {
             objectName: "hood drawstring tip.001"
             position: Qt.vector3d(0.1, 2.23, 0.37)
             scale: Qt.vector3d(0.025, 0.04, 0.025)
-            source: "meshes/sphere_005_mesh.mesh"
+            source: "meshes/sphere_007_mesh.mesh"
             materials: [
                 subtle_jacket_details_material
             ]
@@ -239,7 +324,7 @@ Node {
             objectName: "hoodie body"
             position: Qt.vector3d(0, 2.13, 0)
             scale: Qt.vector3d(0.53, 0.7, 0.31)
-            source: "meshes/sphere_002_mesh.mesh"
+            source: "meshes/sphere_004_mesh.mesh"
             materials: [
                 dark_hoodie_material
             ]
@@ -289,114 +374,95 @@ Node {
                 zipper_material
             ]
         }
-
-
-
-
-
         Node {
             id: leftLegPivot
             objectName: "leftLegPivot"
             position: Qt.vector3d(-0.2, 1.5, 0.0)
             Model {
-                id: left_trouser_leg
-                objectName: "left trouser leg"
-                position: Qt.vector3d(0, -0.59, 0)
-                scale: Qt.vector3d(0.19, 0.72, 0.23)
+                id: left_upper_trouser
+                objectName: "left upper trouser"
+                position: Qt.vector3d(0, -0.35, 0)
+                scale: Qt.vector3d(0.2, 0.48, 0.24)
                 source: "meshes/sphere_mesh.mesh"
                 materials: [
                     light_grey_sweatpants_material
                 ]
             }
-            Model {
-                id: left_sneaker
-                objectName: "left sneaker"
-                position: Qt.vector3d(0, -1.27, 0.02)
-                source: "meshes/cube_002_mesh.mesh"
-                materials: [
-                    black_sneakers_material
-                ]
-            }
-            Model {
-                id: left_sneaker_sole
-                objectName: "left sneaker sole"
-                position: Qt.vector3d(0, -1.38, 0.03)
-                source: "meshes/cube_001_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: left_lace_1
-                objectName: "left lace 1"
-                position: Qt.vector3d(0, -1.16, 0.3)
-                source: "meshes/cube_003_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: left_lace_2
-                objectName: "left lace 2"
-                position: Qt.vector3d(0, -1.16, 0.18)
-                source: "meshes/cube_004_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: left_lace_3
-                objectName: "left lace 3"
-                position: Qt.vector3d(0, -1.16, 0.06)
-                source: "meshes/cube_005_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
+            Node {
+                id: leftKneePivot
+                objectName: "leftKneePivot"
+                position: Qt.vector3d(0.0, -0.75, 0.0)
+                Model {
+                    id: left_lower_trouser
+                    objectName: "left lower trouser"
+                    position: Qt.vector3d(0, -0.32, 0)
+                    scale: Qt.vector3d(0.2, 0.48, 0.24)
+                    source: "meshes/sphere_001_mesh.mesh"
+                    materials: [
+                        light_grey_sweatpants_material
+                    ]
+                }
+                Model {
+                    id: left_sneaker
+                    objectName: "left sneaker"
+                    position: Qt.vector3d(0, -0.52, 0.02)
+                    source: "meshes/cube_002_mesh.mesh"
+                    materials: [
+                        black_sneakers_material
+                    ]
+                }
+                Model {
+                    id: left_sneaker_sole
+                    objectName: "left sneaker sole"
+                    position: Qt.vector3d(0, -0.63, 0.03)
+                    source: "meshes/cube_001_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: left_lace_1
+                    objectName: "left lace 1"
+                    position: Qt.vector3d(0, -0.41, 0.3)
+                    source: "meshes/cube_003_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: left_lace_2
+                    objectName: "left lace 2"
+                    position: Qt.vector3d(0, -0.41, 0.18)
+                    source: "meshes/cube_004_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: left_lace_3
+                    objectName: "left lace 3"
+                    position: Qt.vector3d(0, -0.41, 0.06)
+                    source: "meshes/cube_005_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
             }
         }
 
-        Node {
-            id: lowerArmPivot
-            objectName: "lowerArmPivot"
-            position: Qt.vector3d(0.48, 2.48, 0.0)
-            Model {
-                id: lower_upper_sleeve
-                objectName: "lower upper sleeve"
-                position: Qt.vector3d(0.1, -0.175, 0)
-                rotation: Qt.quaternion(-0.181492, -0.683418, -0.181492, 0.683418)
-                source: "meshes/cylinder_004_mesh.mesh"
-                materials: [
-                    charcoal_bomber_jacket_material
-                ]
-            }
-            Model {
-                id: lower_forearm
-                objectName: "lower forearm"
-                position: Qt.vector3d(0.13, -0.53, 0.065)
-                rotation: Qt.quaternion(0.221402, 0.889498, -0.0965469, 0.387883)
-                scale: Qt.vector3d(1, 1, 1)
-                source: "meshes/cylinder_005_mesh.mesh"
-                materials: [
-                    charcoal_bomber_jacket_material
-                ]
-            }
-            Model {
-                id: hand_resting_at_pocket
-                objectName: "hand resting at pocket"
-                position: Qt.vector3d(-0.01, -0.82, 0.21)
-                scale: Qt.vector3d(0.13, 0.16, 0.1)
-                source: "meshes/sphere_006_mesh.mesh"
-                materials: [
-                    warm_skin_material
-                ]
-            }
-        }
+
+
+
+
+
+
+
         Model {
             id: neck
             objectName: "neck"
             position: Qt.vector3d(0, 2.86, 0)
             scale: Qt.vector3d(0.18, 0.2, 0.18)
-            source: "meshes/sphere_008_mesh.mesh"
+            source: "meshes/sphere_010_mesh.mesh"
             materials: [
                 warm_skin_material
             ]
@@ -406,7 +472,7 @@ Node {
             objectName: "nose"
             position: Qt.vector3d(0, 3.17, 0.34)
             scale: Qt.vector3d(0.075, 0.11, 0.09)
-            source: "meshes/sphere_019_mesh.mesh"
+            source: "meshes/sphere_021_mesh.mesh"
             materials: [
                 warm_skin_material
             ]
@@ -436,7 +502,6 @@ Node {
                 charcoal_bomber_jacket_material
             ]
         }
-
         Node {
             id: raisedArmPivot
             objectName: "raisedArmPivot"
@@ -467,7 +532,7 @@ Node {
                 objectName: "waving palm"
                 position: Qt.vector3d(-0.3, 0.86, 0.01)
                 scale: Qt.vector3d(0.16, 0.18, 0.1)
-                source: "meshes/sphere_007_mesh.mesh"
+                source: "meshes/sphere_009_mesh.mesh"
                 materials: [
                     warm_skin_material
                 ]
@@ -515,6 +580,7 @@ Node {
                 ]
             }
         }
+
         Model {
             id: ribbed_sleeve_cuff
             objectName: "ribbed sleeve cuff"
@@ -551,71 +617,87 @@ Node {
                 subtle_jacket_details_material
             ]
         }
-
-
-
-
-
         Node {
             id: rightLegPivot
             objectName: "rightLegPivot"
             position: Qt.vector3d(0.2, 1.5, 0.0)
             Model {
-                id: right_trouser_leg
-                objectName: "right trouser leg"
-                position: Qt.vector3d(0, -0.59, 0)
-                scale: Qt.vector3d(0.19, 0.72, 0.23)
-                source: "meshes/sphere_001_mesh.mesh"
+                id: right_upper_trouser
+                objectName: "right upper trouser"
+                position: Qt.vector3d(0, -0.35, 0)
+                scale: Qt.vector3d(0.2, 0.48, 0.24)
+                source: "meshes/sphere_002_mesh.mesh"
                 materials: [
                     light_grey_sweatpants_material
                 ]
             }
-            Model {
-                id: right_sneaker
-                objectName: "right sneaker"
-                position: Qt.vector3d(0, -1.27, 0.02)
-                source: "meshes/cube_007_mesh.mesh"
-                materials: [
-                    black_sneakers_material
-                ]
-            }
-            Model {
-                id: right_sneaker_sole
-                objectName: "right sneaker sole"
-                position: Qt.vector3d(0, -1.38, 0.03)
-                source: "meshes/cube_006_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: right_lace_1
-                objectName: "right lace 1"
-                position: Qt.vector3d(0, -1.16, 0.3)
-                source: "meshes/cube_008_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: right_lace_2
-                objectName: "right lace 2"
-                position: Qt.vector3d(0, -1.16, 0.18)
-                source: "meshes/cube_009_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-            Model {
-                id: right_lace_3
-                objectName: "right lace 3"
-                position: Qt.vector3d(0, -1.16, 0.06)
-                source: "meshes/cube_010_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
+            Node {
+                id: rightKneePivot
+                objectName: "rightKneePivot"
+                position: Qt.vector3d(0.0, -0.75, 0.0)
+                Model {
+                    id: right_lower_trouser
+                    objectName: "right lower trouser"
+                    position: Qt.vector3d(0, -0.32, 0)
+                    scale: Qt.vector3d(0.2, 0.48, 0.24)
+                    source: "meshes/sphere_003_mesh.mesh"
+                    materials: [
+                        light_grey_sweatpants_material
+                    ]
+                }
+                Model {
+                    id: right_sneaker
+                    objectName: "right sneaker"
+                    position: Qt.vector3d(0, -0.52, 0.02)
+                    source: "meshes/cube_007_mesh.mesh"
+                    materials: [
+                        black_sneakers_material
+                    ]
+                }
+                Model {
+                    id: right_sneaker_sole
+                    objectName: "right sneaker sole"
+                    position: Qt.vector3d(0, -0.63, 0.03)
+                    source: "meshes/cube_006_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: right_lace_1
+                    objectName: "right lace 1"
+                    position: Qt.vector3d(0, -0.41, 0.3)
+                    source: "meshes/cube_008_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: right_lace_2
+                    objectName: "right lace 2"
+                    position: Qt.vector3d(0, -0.41, 0.18)
+                    source: "meshes/cube_009_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
+                Model {
+                    id: right_lace_3
+                    objectName: "right lace 3"
+                    position: Qt.vector3d(0, -0.41, 0.06)
+                    source: "meshes/cube_010_mesh.mesh"
+                    materials: [
+                        white_sneaker_soles_material
+                    ]
+                }
             }
         }
+
+
+
+
+
+
         Model {
             id: sunglasses_bridge
             objectName: "sunglasses bridge"
@@ -681,56 +763,8 @@ Node {
                 dark_wavy_hair_material
             ]
         }
-        Node {
-            id: leftEyePivot
-            objectName: "leftEyePivot"
-            position: Qt.vector3d(-0.15, 3.3, 0.35)
-            Model {
-                id: visible_eye_behind_lens
-                objectName: "visible eye behind lens"
-                position: Qt.vector3d(0, 0, -0.004)
-                scale: Qt.vector3d(0.075, 0.055, 0.025)
-                source: "meshes/sphere_012_mesh.mesh"
-                materials: [
-                    dark_eyes_material
-                ]
-            }
-            Model {
-                id: eye_glint
-                objectName: "eye glint"
-                position: Qt.vector3d(-0.01, 0.02, 0.019)
-                scale: Qt.vector3d(0.012, 0.012, 0.008)
-                source: "meshes/sphere_013_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-        }
-        Node {
-            id: rightEyePivot
-            objectName: "rightEyePivot"
-            position: Qt.vector3d(0.15, 3.3, 0.35)
-            Model {
-                id: visible_eye_behind_lens_001
-                objectName: "visible eye behind lens.001"
-                position: Qt.vector3d(0, 0, -0.004)
-                scale: Qt.vector3d(0.075, 0.055, 0.025)
-                source: "meshes/sphere_016_mesh.mesh"
-                materials: [
-                    dark_eyes_material
-                ]
-            }
-            Model {
-                id: eye_glint_001
-                objectName: "eye glint.001"
-                position: Qt.vector3d(0.01, 0.02, 0.019)
-                scale: Qt.vector3d(0.012, 0.012, 0.008)
-                source: "meshes/sphere_017_mesh.mesh"
-                materials: [
-                    white_sneaker_soles_material
-                ]
-            }
-        }
+
+
 
 
 

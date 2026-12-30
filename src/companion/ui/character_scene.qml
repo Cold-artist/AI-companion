@@ -25,6 +25,8 @@ Rectangle {
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.leftKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.rightKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.lowerArmPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.raisedArmPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
             }
@@ -35,6 +37,8 @@ Rectangle {
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(45, 0, -12)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(35, 0, 12)
+                character.leftKneePivotNode.eulerRotation = Qt.vector3d(-62, 0, 0)
+                character.rightKneePivotNode.eulerRotation = Qt.vector3d(-62, 0, 0)
             }
         } else if (animationState === "sleeping") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
@@ -43,6 +47,8 @@ Rectangle {
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.leftKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.rightKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
             }
         } else if (animationState === "waking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)
@@ -51,6 +57,8 @@ Rectangle {
             if (sceneRoot.useBalsamComponent) {
                 character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
                 character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.leftKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.rightKneePivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
             }
         }
     }
@@ -165,6 +173,8 @@ Rectangle {
                     NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: -2; to: 2; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: -28; to: 28; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: 28; to: -28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftKneePivotNode; property: "eulerRotation.x"; from: 4; to: 17; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightKneePivotNode; property: "eulerRotation.x"; from: 17; to: 4; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: -15; to: 15; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: 4; to: -4; duration: 320; easing.type: Easing.InOutSine }
                 }
@@ -175,6 +185,8 @@ Rectangle {
                     NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: 2; to: -2; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.leftLegPivotNode; property: "eulerRotation.x"; from: 28; to: -28; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.rightLegPivotNode; property: "eulerRotation.x"; from: -28; to: 28; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.leftKneePivotNode; property: "eulerRotation.x"; from: 17; to: 4; duration: 320; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: character.rightKneePivotNode; property: "eulerRotation.x"; from: 4; to: 17; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.lowerArmPivotNode; property: "eulerRotation.x"; from: 15; to: -15; duration: 320; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character.raisedArmPivotNode; property: "eulerRotation.x"; from: -4; to: 4; duration: 320; easing.type: Easing.InOutSine }
                 }

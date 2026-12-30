@@ -78,7 +78,8 @@ for side, x in (("left", -0.20), ("right", 0.20)):
     box(f"{side} sneaker", (x, -0.02, 0.23), (0.32, 0.60, 0.22), SHOES, 0.09)
     for lace in range(3):
         box(f"{side} lace {lace+1}", (x, -0.30 + lace * 0.12, 0.34), (0.21, 0.025, 0.018), SOLE, 0.008)
-    uv(f"{side} trouser leg", (x, 0, 0.91), (0.19, 0.23, 0.72), PANTS)
+    uv(f"{side} upper trouser", (x, 0, 1.15), (0.20, 0.24, 0.48), PANTS)
+    uv(f"{side} lower trouser", (x, 0, 0.43), (0.20, 0.24, 0.48), PANTS)
 
 # Hoodie and jacket torso.
 uv("hoodie body", (0, 0, 2.13), (0.53, 0.31, 0.70), HOODIE)

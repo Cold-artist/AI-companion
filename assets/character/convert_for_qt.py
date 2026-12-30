@@ -32,55 +32,70 @@ def extract_block(text: str, model_id: str) -> tuple[int, int, str]:
 
 def attach_leg_pivots(qml_path: Path) -> None:
     text = qml_path.read_text(encoding="utf-8")
-    pivot_defs = {
-        "leftLegPivot": (-0.2, 1.50, 0.0),
-        "rightLegPivot": (0.2, 1.50, 0.0),
-        "lowerArmPivot": (0.48, 2.48, 0.0),
-        "raisedArmPivot": (-0.48, 2.48, 0.0),
-        "leftBrowPivot": (-0.15, 3.46, 0.29),
-        "rightBrowPivot": (0.15, 3.46, 0.29),
-        "leftEyePivot": (-0.15, 3.30, 0.35),
-        "rightEyePivot": (0.15, 3.30, 0.35),
-    }
     groups = {
-        "leftLegPivot": ["left_trouser_leg", "left_sneaker", "left_sneaker_sole", "left_lace_1", "left_lace_2", "left_lace_3"],
-        "rightLegPivot": ["right_trouser_leg", "right_sneaker", "right_sneaker_sole", "right_lace_1", "right_lace_2", "right_lace_3"],
-        "lowerArmPivot": ["lower_upper_sleeve", "lower_forearm", "hand_resting_at_pocket"],
-        "raisedArmPivot": ["raised_upper_sleeve", "raised_forearm", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4"],
-        "leftBrowPivot": ["eyebrow"],
-        "rightBrowPivot": ["eyebrow_001"],
-        "leftEyePivot": ["visible_eye_behind_lens", "eye_glint"],
-        "rightEyePivot": ["visible_eye_behind_lens_001", "eye_glint_001"],
+        "leftLegPivot": {"position": (-0.2, 1.50, 0.0), "parent": None, "models": ["left_upper_trouser"]},
+        "leftKneePivot": {"position": (-0.2, 0.75, 0.0), "parent": "leftLegPivot", "models": ["left_lower_trouser", "left_sneaker", "left_sneaker_sole", "left_lace_1", "left_lace_2", "left_lace_3"]},
+        "rightLegPivot": {"position": (0.2, 1.50, 0.0), "parent": None, "models": ["right_upper_trouser"]},
+        "rightKneePivot": {"position": (0.2, 0.75, 0.0), "parent": "rightLegPivot", "models": ["right_lower_trouser", "right_sneaker", "right_sneaker_sole", "right_lace_1", "right_lace_2", "right_lace_3"]},
+        "lowerArmPivot": {"position": (0.48, 2.48, 0.0), "parent": None, "models": ["lower_upper_sleeve", "lower_forearm", "hand_resting_at_pocket"]},
+        "raisedArmPivot": {"position": (-0.48, 2.48, 0.0), "parent": None, "models": ["raised_upper_sleeve", "raised_forearm", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4"]},
+        "leftBrowPivot": {"position": (-0.15, 3.46, 0.29), "parent": None, "models": ["eyebrow"]},
+        "rightBrowPivot": {"position": (0.15, 3.46, 0.29), "parent": None, "models": ["eyebrow_001"]},
+        "leftEyePivot": {"position": (-0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
+        "rightEyePivot": {"position": (0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
     }
-    replacements: dict[int, tuple[int, str]] = {}
-    for pivot_id, model_ids in groups.items():
-        pivot = pivot_defs[pivot_id]
-        children = []
-        for model_id in model_ids:
+    source_blocks: dict[str, tuple[int, int, str, tuple[float, float, float]]] = {}
+    for group in groups.values():
+        for model_id in group["models"]:
             start, end, block = extract_block(text, model_id)
-            position_match = re.search(
-                r"position: Qt\.vector3d\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", block
-            )
-            if position_match is None:
+            match = re.search(r"position: Qt\.vector3d\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", block)
+            if match is None:
                 raise RuntimeError(f"Balsam model {model_id!r} has no position")
-            world = tuple(float(value) for value in position_match.groups())
-            local = tuple(world[i] - pivot[i] for i in range(3))
-            block = block[:position_match.start()] + (
-                "position: Qt.vector3d(" + ", ".join(f"{value:.6g}" for value in local) + ")"
-            ) + block[position_match.end():]
-            children.append("\n".join("    " + line for line in block.splitlines()))
-            replacements[start] = (end, "")
-        node = (
-            "        Node {\n"
-            f"            id: {pivot_id}\n"
-            f"            objectName: \"{pivot_id}\"\n"
-            f"            position: Qt.vector3d({pivot[0]}, {pivot[1]}, {pivot[2]})\n"
-            + "\n".join(children)
-            + "\n        }"
+            source_blocks[model_id] = (start, end, block, tuple(float(v) for v in match.groups()))
+
+    def qml_node(group_id: str, indent: int) -> str:
+        group = groups[group_id]
+        position = group["position"]
+        parent_id = group["parent"]
+        if parent_id is not None:
+            parent_position = groups[parent_id]["position"]
+            position = tuple(position[i] - parent_position[i] for i in range(3))
+        pad = " " * indent
+        inner = " " * (indent + 4)
+        children = []
+        for model_id in group["models"]:
+            _, _, block, world = source_blocks[model_id]
+            pivot_world = group["position"]
+            local = tuple(world[i] - pivot_world[i] for i in range(3))
+            match = re.search(r"position: Qt\.vector3d\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", block)
+            block = block[:match.start()] + "position: Qt.vector3d(" + ", ".join(f"{v:.6g}" for v in local) + ")" + block[match.end():]
+            children.append("\n".join(inner + line[8:] if line.strip() else "" for line in block.splitlines()))
+        for child_id, child in groups.items():
+            if child["parent"] == group_id:
+                children.append(qml_node(child_id, indent + 4))
+        return (
+            f"{pad}Node {{\n{inner}id: {group_id}\n{inner}objectName: \"{group_id}\"\n"
+            f"{inner}position: Qt.vector3d({position[0]}, {position[1]}, {position[2]})\n"
+            + "\n".join(children) + f"\n{pad}}}"
         )
-        # Put each pivot where its first model was; remove all of its former siblings.
-        first_start, first_end, _ = extract_block(text, model_ids[0])
-        replacements[first_start] = (first_end, node)
+
+    replacements: dict[int, tuple[int, str]] = {}
+    consumed = set(source_blocks)
+    for group_id, group in groups.items():
+        if group["parent"] is not None:
+            continue
+        descendant_ids = list(group["models"])
+        for child_id, child in groups.items():
+            if child["parent"] == group_id:
+                descendant_ids.extend(child["models"])
+        starts = [source_blocks[model_id][0] for model_id in descendant_ids]
+        first_model = min(descendant_ids, key=lambda model_id: source_blocks[model_id][0])
+        first_start, first_end = source_blocks[first_model][0:2]
+        replacements[first_start] = (first_end, qml_node(group_id, 8))
+        for model_id in descendant_ids:
+            start, end = source_blocks[model_id][0:2]
+            if start != first_start:
+                replacements[start] = (end, "")
 
     for start in sorted(replacements, reverse=True):
         end, replacement = replacements[start]
@@ -95,6 +110,8 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "    property alias rightBrowPivotNode: rightBrowPivot\n"
         "    property alias leftEyePivotNode: leftEyePivot\n"
         "    property alias rightEyePivotNode: rightEyePivot\n"
+        "    property alias leftKneePivotNode: leftKneePivot\n"
+        "    property alias rightKneePivotNode: rightKneePivot\n"
     )
     if root_marker not in text:
         raise RuntimeError("Unexpected Balsam root layout")
