@@ -294,3 +294,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 **Requirement:** Resume Phase 4 from the previous agent's stopping point. Complete the remaining Phase 4 items: system tray, hide/show, corner resize, and Windows auto-start, then update all docs and push.
 **Action:** Implemented all four remaining Phase 4 items in `src/companion/app.py`. All 11 tests pass. `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` updated. Committed and pushed to `origin/main`.
+
+---
+
+## Entry 30 — 2026-12-30 (Start Phase 5)
+
+**User Prompt (verbatim):**
+> sure man go for it
+
+**Requirement:** Start Phase 5 — Local AI. Implement Ollama local inference, conversational text interface, request routing, and conversation context.
+**Action:** Implemented Phase 5 — AI Brain module (`src/companion/modules/ai_brain.py`) and Chat Panel UI (`src/companion/chat_panel.py`), wired into `app.py`. 19/19 tests pass. Committed and pushed to `origin/main`.

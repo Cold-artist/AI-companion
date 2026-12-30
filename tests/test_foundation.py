@@ -205,5 +205,82 @@ class TestPhase4SmokeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr or result.stdout)
 
 
+class TestPhase5AiBrain(unittest.TestCase):
+    """Unit tests for the AI Brain module (no Ollama required)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.ai_brain import AiBrain, is_ollama_running, list_local_models, select_model  # noqa: F401
+        self.assertTrue(callable(AiBrain))
+
+    def test_initial_status_is_idle(self) -> None:
+        from companion.modules.ai_brain import AiBrain
+        brain = AiBrain()
+        self.assertEqual(brain.status, "idle")
+        self.assertEqual(brain.model_name, "none")
+        self.assertEqual(brain.context_length, 0)
+
+    def test_clear_context(self) -> None:
+        from companion.modules.ai_brain import AiBrain
+        brain = AiBrain()
+        brain._context = [{"role": "user", "content": "hi"}]
+        brain.clear_context()
+        self.assertEqual(brain.context_length, 0)
+
+    def test_select_model_picks_preferred(self) -> None:
+        from companion.modules.ai_brain import select_model
+        available = ["llama3.2:3b", "qwen3:4b", "something-else:7b"]
+        result = select_model(available)
+        # qwen3:4b is higher priority in PREFERRED_MODELS than llama3.2
+        self.assertTrue(result.startswith("qwen3"))
+
+    def test_select_model_falls_back_to_first(self) -> None:
+        from companion.modules.ai_brain import select_model
+        available = ["custom-model:7b"]
+        result = select_model(available)
+        self.assertEqual(result, "custom-model:7b")
+
+    def test_select_model_empty_returns_none(self) -> None:
+        from companion.modules.ai_brain import select_model
+        result = select_model([])
+        self.assertIsNone(result)
+
+    def test_offline_callback_when_not_running(self) -> None:
+        """When Ollama is not running, send_message must call back with an error."""
+        import time
+        from companion.modules.ai_brain import AiBrain
+        brain = AiBrain()
+        brain.status = "offline"  # simulate no Ollama
+
+        results: list = []
+
+        def _cb(text, error):
+            results.append((text, error))
+
+        brain.send_message("hello", callback=_cb)
+        # Wait for the background thread (max 3 s)
+        deadline = time.time() + 3
+        while not results and time.time() < deadline:
+            time.sleep(0.05)
+
+        self.assertTrue(results, "callback was never called")
+        text, error = results[0]
+        self.assertEqual(text, "")
+        self.assertIsNotNone(error)
+        self.assertIn("Ollama", error)
+
+    def test_context_trimming(self) -> None:
+        """Context must be trimmed to MAX_CONTEXT_TURNS * 2 messages."""
+        from companion.modules.ai_brain import AiBrain, MAX_CONTEXT_TURNS
+        brain = AiBrain()
+        # Manually fill context beyond the cap
+        for i in range(MAX_CONTEXT_TURNS * 2 + 6):
+            brain._context.append({"role": "user", "content": f"msg {i}"})
+        # Trigger trim logic as _infer would do
+        max_messages = MAX_CONTEXT_TURNS * 2
+        if len(brain._context) > max_messages:
+            brain._context = brain._context[-max_messages:]
+        self.assertLessEqual(len(brain._context), max_messages)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,7 @@ from companion import APP_NAME, APP_VERSION
 from companion.character_view import MODEL_PATH, create_character_view
 from companion.config import ConfigManager, PROJECT_ROOT
 from companion.errors import install_exception_hook
+from companion.modules.ai_brain import AiBrain
 
 
 # ---------------------------------------------------------------------------
@@ -413,6 +414,98 @@ def run_gui(
 
     window.show()
     logger.info("Desktop overlay started (%dx%d).", window.width(), window.height())
+
+    # -----------------------------------------------------------------------
+    # Phase 5 — AI Brain + Chat Panel
+    # -----------------------------------------------------------------------
+    if auto_close_ms is None:
+        brain = AiBrain(config)
+        brain.start()
+
+        from companion.chat_panel import ChatPanel
+        chat = ChatPanel(brain)
+
+        # Connect character animation state changes from chat panel
+        def _on_anim_state(state: str) -> None:
+            root = window.character_view.rootObject()
+            if root is not None:
+                root.setProperty("animationState", state)
+
+        chat.animation_state_changed.connect(_on_anim_state)
+
+        def _open_chat() -> None:
+            chat.show()
+            chat.raise_()
+            chat.activateWindow()
+
+        # Add "Open chat" to tray menu (insert before the separator before Exit)
+        open_chat_action = QAction("Open chat", tray_menu)
+        open_chat_action.triggered.connect(_open_chat)
+        # Insert at position 0 (top of tray menu)
+        first_action = tray_menu.actions()[0] if tray_menu.actions() else None
+        if first_action:
+            tray_menu.insertAction(first_action, open_chat_action)
+        else:
+            tray_menu.addAction(open_chat_action)
+
+        # Patch context menu to include "Open chat" — override method on window
+        _original_context_menu = window._show_context_menu
+
+        def _patched_context_menu(position) -> None:
+            root = window.character_view.rootObject()
+            menu = QMenu(window)
+            # Open chat at top
+            menu.addAction("Open chat", _open_chat)
+            menu.addSeparator()
+            if root is not None:
+                state_menu = menu.addMenu("Character state")
+                for state in [
+                    "Idle", "Walking", "Sitting", "Sleeping", "Waking",
+                    "Listening", "Talking",
+                ]:
+                    action = QAction(state, state_menu)
+                    action.triggered.connect(
+                        lambda _checked=False, v=state: root.setProperty(
+                            "animationState", v.lower()
+                        )
+                    )
+                    state_menu.addAction(action)
+
+                expression_menu = menu.addMenu("Facial expression")
+                for expression in ["Neutral", "Happy", "Concerned", "Curious", "Sleepy"]:
+                    action = QAction(expression, expression_menu)
+                    action.triggered.connect(
+                        lambda _checked=False, v=expression: root.setProperty(
+                            "expressionState", v.lower()
+                        )
+                    )
+                    expression_menu.addAction(action)
+
+                menu.addSeparator()
+
+            aot_action = QAction("Always on top", menu)
+            aot_action.setCheckable(True)
+            aot_action.setChecked(
+                bool(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+            )
+            aot_action.triggered.connect(window._toggle_always_on_top)
+            menu.addAction(aot_action)
+
+            autostart_action = QAction("Start with Windows", menu)
+            autostart_action.setCheckable(True)
+            autostart_action.setChecked(_get_autostart_state())
+            autostart_action.triggered.connect(window._toggle_autostart)
+            menu.addAction(autostart_action)
+
+            menu.addSeparator()
+            menu.addAction("Hide companion", window._hide_to_tray)
+            menu.addSeparator()
+            menu.addAction("Exit companion", window._quit_app)
+
+            menu.exec(window.character_view.mapToGlobal(position))
+
+        window.character_view.customContextMenuRequested.disconnect()
+        window.character_view.customContextMenuRequested.connect(_patched_context_menu)
 
     if auto_close_ms is not None:
         logger.info("Smoke-test timer armed: closing in %d ms.", auto_close_ms)

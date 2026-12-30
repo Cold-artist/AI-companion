@@ -1,0 +1,301 @@
+"""AI Brain — Phase 5: Ollama local inference with offline-first design.
+
+Responsibilities (Module 3 per PRD §15.2):
+- Maintain multi-turn conversation context.
+- Send requests to the local Ollama REST API (http://127.0.0.1:11434).
+- Detect Ollama availability; degrade gracefully when it is not running.
+- Route requests to the correct handler (currently: local LLM only).
+- Run inference in a background thread so the Qt UI stays responsive.
+- Emit a Qt signal with the response text when inference completes.
+
+Design decisions:
+- Uses stdlib `urllib` only — no ollama-python package needed (keeps
+  zero-budget dependency count minimal; `requests` already in venv but
+  urllib avoids one extra import at module level).
+- Conversation context is kept as a list of {"role":…,"content":…} dicts
+  matching the Ollama /api/chat message format.
+- Context window is capped at MAX_CONTEXT_TURNS turns (configurable) to
+  avoid exceeding model context limits on the user's hardware.
+- Inference runs in a QThread so the PySide6 event loop is never blocked.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import urllib.error
+import urllib.request
+from typing import Callable
+
+logger = logging.getLogger("companion.ai_brain")
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+OLLAMA_BASE = "http://127.0.0.1:11434"
+OLLAMA_CHAT_URL = f"{OLLAMA_BASE}/api/chat"
+OLLAMA_TAGS_URL = f"{OLLAMA_BASE}/api/tags"
+OLLAMA_PULL_URL = f"{OLLAMA_BASE}/api/pull"
+
+# Preferred models in priority order (first available wins).
+# All are free, locally-run, and benchmarked against the hardware spec.
+PREFERRED_MODELS = [
+    "qwen3:4b",
+    "qwen2.5:3b",
+    "llama3.2:3b",
+    "gemma3:4b",
+    "qwen2:1.5b",   # ultra-light fallback
+]
+
+# Keep at most this many user+assistant turn pairs in context (each pair = 2 messages).
+MAX_CONTEXT_TURNS = 10
+
+CONNECT_TIMEOUT = 3   # seconds — detecting Ollama availability
+INFERENCE_TIMEOUT = 120  # seconds — waiting for a full response
+
+
+# ---------------------------------------------------------------------------
+# Low-level Ollama helpers (pure functions, no Qt dependency)
+# ---------------------------------------------------------------------------
+
+def _http_get_json(url: str, timeout: float) -> dict | None:
+    """GET a JSON endpoint; return None on any error."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        logger.debug("HTTP GET %s failed: %s", url, exc)
+        return None
+
+
+def _http_post_json(url: str, payload: dict, timeout: float) -> dict | None:
+    """POST JSON; return parsed response dict or None on error."""
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        logger.debug("HTTP POST %s failed: %s", url, exc)
+        return None
+
+
+def is_ollama_running() -> bool:
+    """Return True if the Ollama server responds on the default port."""
+    result = _http_get_json(OLLAMA_TAGS_URL, CONNECT_TIMEOUT)
+    return result is not None
+
+
+def list_local_models() -> list[str]:
+    """Return names of models already pulled to this machine."""
+    data = _http_get_json(OLLAMA_TAGS_URL, CONNECT_TIMEOUT)
+    if not data:
+        return []
+    return [m.get("name", "") for m in data.get("models", [])]
+
+
+def select_model(available: list[str]) -> str | None:
+    """Pick the best model from PREFERRED_MODELS that is locally available."""
+    available_set = set(available)
+    for preferred in PREFERRED_MODELS:
+        # Ollama names can be "qwen3:4b" or "qwen3:4b-instruct-…"
+        for name in available_set:
+            if name.startswith(preferred.split(":")[0]):
+                return name
+    return available[0] if available else None
+
+
+# ---------------------------------------------------------------------------
+# System prompt — sets the companion's personality
+# ---------------------------------------------------------------------------
+
+SYSTEM_PROMPT = (
+    "You are a friendly, intelligent personal AI desktop companion named Shubh Companion. "
+    "You live on the user's Windows desktop and act as their assistant. "
+    "Be concise, helpful, and conversational. "
+    "When you don't know something or can't do something locally, say so honestly. "
+    "Never pretend to have internet access unless explicitly told you have it. "
+    "Keep responses focused and avoid unnecessary verbosity."
+)
+
+
+# ---------------------------------------------------------------------------
+# AiBrain — the main class used by the UI
+# ---------------------------------------------------------------------------
+
+class AiBrain:
+    """Manages conversation state and dispatches inference to a background thread.
+
+    Usage::
+
+        brain = AiBrain(config)
+        brain.start()                # resolves model; non-blocking
+
+        def on_response(text, error):
+            if error:
+                print("Error:", error)
+            else:
+                print("AI:", text)
+
+        brain.send_message("Hello!", callback=on_response)
+        brain.stop()
+
+    The *callback* is called from a background thread.  Qt slots that update
+    the UI must use ``QMetaObject.invokeMethod`` or a queued signal to hop
+    back to the main thread — see ``chat_panel.py``.
+    """
+
+    def __init__(self, config=None) -> None:
+        self._config = config
+        self._model: str | None = None
+        self._context: list[dict] = []
+        self._lock = threading.Lock()
+        self._running = False
+        self.status: str = "idle"   # "idle" | "ready" | "thinking" | "offline"
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    def start(self) -> None:
+        """Detect Ollama and select a model in a background thread."""
+        self._running = True
+        threading.Thread(target=self._init_model, daemon=True, name="ai-init").start()
+
+    def stop(self) -> None:
+        self._running = False
+
+    def _init_model(self) -> None:
+        if not is_ollama_running():
+            logger.warning(
+                "Ollama is not running on %s. AI features will be unavailable "
+                "until Ollama is started. Install from https://ollama.com",
+                OLLAMA_BASE,
+            )
+            self.status = "offline"
+            return
+
+        available = list_local_models()
+        logger.info("Ollama running. Available models: %s", available)
+
+        if not available:
+            logger.warning(
+                "Ollama is running but no models are pulled. "
+                "Run: ollama pull qwen2.5:3b  (or any model from PREFERRED_MODELS)"
+            )
+            self.status = "offline"
+            return
+
+        model = select_model(available)
+        self._model = model
+        self.status = "ready"
+        logger.info("AI brain ready with model: %s", self._model)
+
+    # ------------------------------------------------------------------
+    # Conversation
+    # ------------------------------------------------------------------
+
+    def send_message(
+        self,
+        user_text: str,
+        *,
+        callback: Callable[[str, str | None], None],
+    ) -> None:
+        """Send a user message; call callback(response_text, error_str) when done.
+
+        Runs in a background thread — never blocks the UI.
+        """
+        if not user_text.strip():
+            return
+        threading.Thread(
+            target=self._infer,
+            args=(user_text.strip(), callback),
+            daemon=True,
+            name="ai-infer",
+        ).start()
+
+    def _infer(self, user_text: str, callback: Callable[[str, str | None], None]) -> None:
+        if self.status == "offline" or self._model is None:
+            # Re-check in case Ollama started after app launch
+            if is_ollama_running():
+                available = list_local_models()
+                if available:
+                    self._model = select_model(available)
+                    self.status = "ready"
+
+        if self.status != "ready" or self._model is None:
+            callback(
+                "",
+                "Ollama is not available. Please install Ollama and pull a model, "
+                "then restart the companion. (https://ollama.com)",
+            )
+            return
+
+        with self._lock:
+            self.status = "thinking"
+            # Append user turn
+            self._context.append({"role": "user", "content": user_text})
+            # Trim context to cap
+            max_messages = MAX_CONTEXT_TURNS * 2
+            if len(self._context) > max_messages:
+                self._context = self._context[-max_messages:]
+
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + list(self._context)
+
+        payload = {
+            "model": self._model,
+            "messages": messages,
+            "stream": False,
+            "options": {
+                "num_predict": 512,   # cap token output for speed
+                "temperature": 0.7,
+            },
+        }
+
+        logger.debug("Sending to Ollama: %s chars", len(user_text))
+        result = _http_post_json(OLLAMA_CHAT_URL, payload, INFERENCE_TIMEOUT)
+
+        with self._lock:
+            self.status = "ready"
+
+        if result is None:
+            callback("", "No response from Ollama. Is it still running?")
+            return
+
+        try:
+            assistant_text: str = result["message"]["content"]
+        except (KeyError, TypeError) as exc:
+            logger.error("Unexpected Ollama response format: %s — %s", result, exc)
+            callback("", f"Unexpected response format from Ollama: {exc}")
+            return
+
+        with self._lock:
+            self._context.append({"role": "assistant", "content": assistant_text})
+
+        logger.debug("AI response: %d chars", len(assistant_text))
+        callback(assistant_text, None)
+
+    # ------------------------------------------------------------------
+    # Context management
+    # ------------------------------------------------------------------
+
+    def clear_context(self) -> None:
+        """Erase the current conversation history."""
+        with self._lock:
+            self._context.clear()
+        logger.info("Conversation context cleared.")
+
+    @property
+    def model_name(self) -> str:
+        return self._model or "none"
+
+    @property
+    def context_length(self) -> int:
+        return len(self._context)

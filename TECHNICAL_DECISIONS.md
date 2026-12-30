@@ -101,3 +101,18 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Auto-start:** `winreg` (Python stdlib) reads/writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AIDesktopCompanion`. Points to `.venv\Scripts\python.exe` + `main.py`. Opt-in only; default is `false` in config.
 - **Validation:** 11 tests pass. Window flags (FramelessWindowHint, WindowStaysOnTopHint, Tool), minimum size, tray icon non-null, and `--no-gui` subprocess all verified headlessly. Full QML smoke test not automatable headlessly (Qt Quick 3D render thread requires a real GPU display).
 - **Consequences:** Phase 4 fully complete. Phase 5 (Local AI / Ollama) is the next task pending user approval.
+
+---
+
+## TD-010 — Phase 5 Local AI Stack: Ollama + stdlib HTTP client
+
+- **Date:** 2026-12-30
+- **Decision:** Use Ollama (https://ollama.com) as the local LLM inference server. Communicate with it via Python stdlib `urllib` — no ollama-python package needed; `requests` already in the venv but stdlib is simpler for a JSON REST call. No new pip packages required.
+- **Model selection:** Auto-detect from PREFERRED_MODELS list at startup: `qwen3:4b` → `qwen2.5:3b` → `llama3.2:3b` → `gemma3:4b` → `qwen2:1.5b`. First locally-available model wins. Chosen at runtime, not hardcoded.
+- **Offline degradation:** If Ollama is not running or no model is pulled, the AI brain sets `status = "offline"` and every `send_message` call immediately returns an explanatory error string to the UI. The character overlay and all Phase 1–4 features remain fully functional.
+- **Thread safety:** Inference runs in a `daemon=True` background thread. Qt UI updates are delivered via a `QObject`+`Signal` bridge (`_ResponseBridge`) so they always execute on the main thread.
+- **Context management:** Conversation context kept as a list of `{role, content}` dicts (Ollama `/api/chat` format). Capped at `MAX_CONTEXT_TURNS * 2 = 20` messages to stay within model context limits on the hardware spec.
+- **Chat UI:** `ChatPanel` is a standalone `QWidget` (separate from the transparent overlay). Message bubbles are colour-coded (blue = user, dark = assistant, red = error). Opens from the right-click context menu and system tray. Hides on close (never destroyed) so conversation history persists for the session.
+- **Zero-budget compliance:** Ollama is Apache 2.0 licensed and free. All models in PREFERRED_MODELS are publicly available without payment.
+- **Ollama install note:** Ollama is not yet installed on this machine. User must install it from https://ollama.com and pull a model (e.g. `ollama pull qwen2.5:3b`) before AI features activate. The app starts and all UI works without it.
+- **Consequences:** Phase 5 complete. Phase 6 (Voice System) is next pending user approval.

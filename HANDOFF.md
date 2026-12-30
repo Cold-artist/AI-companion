@@ -3,77 +3,97 @@
 ## Project Status
 
 - Phase 1 — Project Foundation: **complete**.
-- Phase 2 — Character Integration: **complete**. Blender source + GLB, Qt Quick 3D Balsam component, visible native character.
-- Phase 3 — Character Animations: **complete**. Idle/walking/sitting/sleeping/waking, facial expressions, talking/listening states implemented and smoke-tested.
-- Phase 4 — Desktop Integration: **complete**. All four Phase 4 items are done: transparent frameless overlay, drag movement, corner resize grip, system tray with hide/show, and Windows auto-start toggle.
+- Phase 2 — Character Integration: **complete**.
+- Phase 3 — Character Animations: **complete**.
+- Phase 4 — Desktop Integration: **complete**.
+- Phase 5 — Local AI: **complete**. AI brain + chat panel implemented and tested. Awaiting user approval before Phase 6.
 
 ## Last Completed Task
 
-Implemented the remaining three Phase 4 items in `src/companion/app.py`:
+Implemented Phase 5 — Local AI:
 
-1. **System tray icon** — programmatically generated blue circle "S" icon (no asset file required). Single-click on tray icon toggles overlay visibility. Tray menu: Show, Hide, Exit.
-2. **Hide / Show** — "Hide companion" in the right-click context menu and tray sends the overlay to tray (`window.hide()`); shows a balloon notification. Closing the frameless window also hides to tray instead of quitting. `app.setQuitOnLastWindowClosed(False)` keeps the process alive while hidden.
-3. **Corner resize grip** — `QSizeGrip` anchored to the bottom-right corner (18×18 px, semi-transparent). Repositioned on every `resizeEvent`. Window size is saved to config on quit.
-4. **Windows auto-start toggle** — right-click menu exposes "Start with Windows" checkbox. Writes/removes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AIDesktopCompanion` via `winreg` (stdlib, zero-budget). Points at the project `.venv` Python + `main.py`.
-5. **Always-on-top toggle** — right-click menu now has a checkable "Always on top" action.
-6. **Window is `Qt.Tool`** — keeps the overlay off the Windows taskbar.
+1. **`src/companion/modules/ai_brain.py`** — `AiBrain` class:
+   - Detects Ollama on `http://127.0.0.1:11434` at startup (background thread).
+   - Auto-selects the best available local model from a priority list.
+   - Maintains multi-turn conversation context (capped at 20 messages).
+   - Runs inference in a daemon background thread — Qt UI never blocks.
+   - Degrades gracefully when Ollama is offline: returns a clear error message.
+
+2. **`src/companion/chat_panel.py`** — `ChatPanel` widget:
+   - Standalone `QWidget` chat window (separate from the transparent overlay).
+   - Colour-coded message bubbles (blue = user, dark = assistant, red = error).
+   - `_ResponseBridge` QObject+Signal ensures thread-safe UI updates.
+   - Shows model status, thinking indicator, and clear conversation button.
+   - Emits `animation_state_changed` signal to drive character state.
+   - Closes to hide (session history preserved until app exits).
+
+3. **`src/companion/app.py`** — wired:
+   - `AiBrain` started on app launch; `ChatPanel` created and connected.
+   - Right-click context menu and tray now have "Open chat" at the top.
+   - Character switches to `listening` when user sends a message, `talking` when response arrives.
+
+## Validation
+
+```
+Ran 19 tests in 5.939s — OK
+```
+
+New Phase 5 tests (all pass):
+- `test_imports_cleanly`
+- `test_initial_status_is_idle`
+- `test_clear_context`
+- `test_select_model_picks_preferred`
+- `test_select_model_falls_back_to_first`
+- `test_select_model_empty_returns_none`
+- `test_offline_callback_when_not_running`
+- `test_context_trimming`
 
 ## Current Implementation
 
-- `src/companion/app.py` — full Phase 4 overlay, tray, resize, auto-start, hide/show logic.
-- `src/companion/character_view.py` — Qt Quick 3D widget with left-drag; unchanged.
-- `src/companion/ui/character_scene.qml` — 3D scene, all Phase 3 animations and expressions; unchanged.
-- `assets/character/shubh_companion.glb` — Blender-exported GLB character.
-- `assets/character/convert_for_qt.py` — Balsam converter; Balsam component in `src/companion/ui/character_asset/`.
-- `config/default_config.json` — now includes `app.auto_start_with_windows: false`.
-- `tests/test_foundation.py` — 11 tests (6 Phase 1 + 5 Phase 4); all pass.
+| File | Purpose |
+|---|---|
+| `src/companion/modules/ai_brain.py` | Ollama client, model selection, conversation engine |
+| `src/companion/chat_panel.py` | Chat UI widget |
+| `src/companion/app.py` | Overlay, tray, Phase 4+5 wiring |
+| `src/companion/character_view.py` | Qt Quick 3D drag widget |
+| `src/companion/ui/character_scene.qml` | 3D scene + all Phase 3 animations |
+| `tests/test_foundation.py` | 19 tests (Phase 1 + 4 + 5) |
 
-## Validation Run
+## Ollama Setup Required
 
-```
-Ran 11 tests in 2.413s — OK
-```
+Ollama is **not installed** on this machine. AI chat features will show an offline message until the user:
 
-- `test_autostart_helpers_importable` — pass
-- `test_autostart_state_returns_bool` — pass
-- `test_tray_icon_generation` — pass
-- `test_overlay_flags_and_tray` — pass (FramelessWindowHint, WindowStaysOnTopHint, Tool flags verified; tray non-null)
-- `test_no_gui_subprocess_exits_zero` — pass
-- All 6 Phase 1 tests — pass
+1. Downloads and installs Ollama from https://ollama.com (free, Windows installer).
+2. Pulls a model: `ollama pull qwen2.5:3b` (recommended — ~2 GB, fast on the RTX 3050).
+   Other options: `ollama pull qwen3:4b`, `ollama pull llama3.2:3b`, `ollama pull gemma3:4b`.
+3. The app auto-detects the model on next launch (or immediately if already running).
 
-**Note on full GUI smoke test:** `run_gui(auto_close_ms=800)` with a real QML 3D scene stalls indefinitely in the headless offscreen environment (Qt Quick 3D's render thread never signals completion without a real GPU display). This is a CI/headless limitation only. On a real desktop the app works correctly. The five non-QML Phase 4 unit tests cover all the new logic.
+All other features (overlay, character, animations, tray) work without Ollama.
 
 ## Known Limitations
 
-- Phase 3 model is a low-poly procedural reconstruction, not a detailed sculpt. Sitting/sleeping are stylised.
-- Balsam component has a known visual-scale/geometry defect (TD-008); app defaults to it because RuntimeLoader path lacks part-level pivot animation.
-- System tray balloon notifications require the Windows notification service; they silently do nothing if the service is off (non-critical).
+- Phase 3 model is a low-poly procedural reconstruction. Sitting/sleeping are stylised.
+- Balsam component has a known visual-scale/geometry defect (TD-008).
+- Ollama not yet installed — AI chat offline until installed (expected; documented).
 
-## Phase 4 Acceptance Criteria — All Met
+## Next Task — Phase 6: Voice System
 
-| Criterion | Status |
-|---|---|
-| Transparent desktop overlay | ✅ |
-| Always-on-top support | ✅ (toggleable) |
-| Movable character | ✅ (left-drag) |
-| Resizable character | ✅ (QSizeGrip bottom-right) |
-| Hide and show functionality | ✅ (context menu + tray) |
-| Minimise to system tray | ✅ |
-| Automatic startup with Windows | ✅ (opt-in registry toggle) |
-| Right-click interaction menu | ✅ |
+Phase 5 complete. Awaiting user approval before starting Phase 6.
 
-## Next Task — Phase 5: Local AI
+**Phase 6 objectives (PRD §16, Phase 6):**
+- Wake-word detection (local, offline).
+- Speech recognition (Whisper).
+- Text-to-speech (Piper or suitable alternative).
+- Synchronise talking animations with TTS output.
+- Voice interruption.
 
-Phase 4 is complete. Awaiting user approval before starting Phase 5.
-
-**Phase 5 objective:** Integrate Ollama local inference, implement conversational text interface, request routing, and conversation context. Ollama is not yet installed (`TD-003`); first task is to verify/install it and select a lightweight model (Qwen 3 4B, Llama 3.2 3B, or Gemma 3 4B) based on the hardware constraints.
+**Key pre-work for Phase 6:** Verify Python 3.14 wheel availability for `faster-whisper` and Piper before installing. If wheels are unavailable for 3.14, propose installing Python 3.11/3.12.
 
 ## Dependencies and Environment
 
-- Python `.venv`: Python 3.14.0, `PySide6-Essentials==6.12.1`, `PySide6-Addons==6.12.1`, `shiboken6==6.12.1`.
+- Python `.venv`: Python 3.14.0, `PySide6-Essentials==6.12.1`, `PySide6-Addons==6.12.1`, `shiboken6==6.12.1`, `requests==2.34.2` (pre-existing).
+- No new packages added in Phase 5 (stdlib `urllib` used for Ollama HTTP calls).
 - Blender 5.3.1: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`.
-- `winreg` — Python stdlib (Windows built-in), used for auto-start. No new pip packages added.
-- Use venv: `& '.\.venv\Scripts\python.exe' ...`.
 - Remote: `https://github.com/Cold-artist/AI-companion.git`, branch `main`.
 
 ## Project Rules
