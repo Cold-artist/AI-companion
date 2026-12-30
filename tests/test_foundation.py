@@ -545,5 +545,105 @@ class TestPhase8AppAwareness(unittest.TestCase):
             self.assertEqual(brain._app_category, "code_editor")
 
 
+class TestPhase9ScreenAwareness(unittest.TestCase):
+    """Unit tests for the Screen Awareness module (no GPU/screen required)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.screen_awareness import (
+            ScreenAwareness, capture_screen, select_vision_model, list_local_models,
+        )
+        self.assertTrue(callable(ScreenAwareness))
+        self.assertTrue(callable(capture_screen))
+        self.assertTrue(callable(select_vision_model))
+        self.assertTrue(callable(list_local_models))
+
+    def test_select_vision_model_prefers_moondream(self) -> None:
+        from companion.modules.screen_awareness import select_vision_model
+        self.assertEqual(select_vision_model(["qwen2.5:3b", "moondream"]), "moondream")
+        self.assertEqual(select_vision_model(["qwen2.5:3b", "llava:7b"]), "llava:7b")
+        self.assertIsNone(select_vision_model(["qwen2.5:3b"]))
+
+    def test_default_is_off_and_on_demand(self) -> None:
+        from companion.modules.screen_awareness import ScreenAwareness
+        s = ScreenAwareness()
+        self.assertFalse(s.enabled)
+        self.assertFalse(s.paused)
+        self.assertEqual(s.status_text(), "screen: off")
+
+    def test_enable_pause_status(self) -> None:
+        from companion.modules.screen_awareness import ScreenAwareness
+        s = ScreenAwareness()
+        s.set_enabled(True)
+        self.assertTrue(s.enabled)
+        self.assertEqual(s.status_text(), "screen: on")
+        s.set_paused(True)
+        self.assertEqual(s.status_text(), "screen: paused")
+        allowed, reason = s.can_capture()
+        self.assertFalse(allowed)
+        self.assertIn("paused", reason.lower())
+
+    def test_excluded_app_blocks_capture(self) -> None:
+        from companion.modules.screen_awareness import ScreenAwareness
+        import tempfile, json
+        from pathlib import Path
+        from companion.config import ConfigManager
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cfg.json"
+            p.write_text(json.dumps({
+                "privacy": {
+                    "screen_awareness_enabled": True,
+                    "excluded_apps": ["chrome", "bank"],
+                }
+            }))
+            cfg = ConfigManager(user_path=p)
+            s = ScreenAwareness(cfg)
+            self.assertTrue(s.is_app_excluded("chrome"))
+            self.assertFalse(s.is_app_excluded("code"))
+            allowed, reason = s.can_capture()
+            # No foreground app in tests -> allowed
+            self.assertTrue(allowed, reason)
+
+    def test_analyse_callback_error_when_excluded(self) -> None:
+        from companion.modules.screen_awareness import ScreenAwareness
+        s = ScreenAwareness()
+        s.set_enabled(True)
+        s._excluded = ["secretapp"]
+        s._app_awareness = type("A", (), {"current_process": "secretapp"})()
+        results: list = []
+        s.analyse("what is this", callback=lambda t, e: results.append((t, e)), force=True)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0][0], "")
+        self.assertIn("exclusion", results[0][1].lower())
+
+    def test_analyse_callback_error_when_disabled(self) -> None:
+        from companion.modules.screen_awareness import ScreenAwareness
+        s = ScreenAwareness()
+        results: list = []
+        s.analyse("what is this", callback=lambda t, e: results.append((t, e)))
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0][0], "")
+        self.assertIsNotNone(results[0][1])
+
+    def test_capture_screen_returns_jpeg_base64(self) -> None:
+        import base64
+        from companion.modules.screen_awareness import capture_screen
+        try:
+            b64 = capture_screen(quality=60)
+        except RuntimeError as exc:
+            self.skipTest(f"No desktop available for capture: {exc}")
+        self.assertIsInstance(b64, str)
+        self.assertTrue(b64.startswith("/9j/"), "not a JPEG header")
+        raw = base64.b64decode(b64)
+        self.assertGreater(len(raw), 500)
+
+    def test_chat_screen_question_detection(self) -> None:
+        os_env = __import__("os").environ
+        os_env.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from companion.chat_panel import ChatPanel
+        self.assertTrue(ChatPanel._is_screen_question("What's on my screen?"))
+        self.assertTrue(ChatPanel._is_screen_question("analyse the screen please"))
+        self.assertFalse(ChatPanel._is_screen_question("explain Python loops"))
+
+
 if __name__ == "__main__":
     unittest.main()

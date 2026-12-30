@@ -20,6 +20,7 @@ from companion.config import ConfigManager, PROJECT_ROOT
 from companion.errors import install_exception_hook
 from companion.modules.ai_brain import AiBrain
 from companion.modules.app_awareness import AppAwareness
+from companion.modules.screen_awareness import ScreenAwareness
 
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
@@ -447,6 +448,10 @@ def run_gui(
         awareness.on_app_changed = _on_app_changed
         awareness.start()
 
+        # Phase 9 — Screen Awareness (capture + local vision, privacy controls)
+        screen = ScreenAwareness(config, app_awareness=awareness)
+        screen.start()
+
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
@@ -454,6 +459,7 @@ def run_gui(
         # Clean shutdown for memory + voice
         def _on_about_to_quit() -> None:
             voice.stop()
+            screen.stop()
             awareness.stop()
             memory.stop()
             brain.stop()
@@ -469,7 +475,10 @@ def run_gui(
         threading.Thread(target=_start_wakeword, daemon=True, name="ww-delay").start()
 
         from companion.chat_panel import ChatPanel
-        chat = ChatPanel(brain, voice=voice)
+        chat = ChatPanel(brain, voice=voice, screen=screen)
+
+        # Periodic screen analysis results (default OFF) feed the chat panel
+        screen.on_periodic_analysis = lambda text, err: chat.show_screen_result(text, err)
 
         # Connect character animation state changes from chat panel
         def _on_anim_state(state: str) -> None:
@@ -501,6 +510,26 @@ def run_gui(
             menu = QMenu(window)
             # Open chat at top
             menu.addAction("Open chat", _open_chat)
+
+            # Phase 9 — Screen awareness menu items
+            def _analyse_screen_from_menu() -> None:
+                _open_chat()
+                chat.analyse_screen()
+
+            menu.addAction("Analyse screen", _analyse_screen_from_menu)
+
+            screen_toggle = QAction("Screen awareness", menu)
+            screen_toggle.setCheckable(True)
+            screen_toggle.setChecked(screen.enabled)
+            screen_toggle.triggered.connect(screen.set_enabled)
+            menu.addAction(screen_toggle)
+
+            pause_toggle = QAction("Pause screen awareness", menu)
+            pause_toggle.setCheckable(True)
+            pause_toggle.setChecked(screen.paused)
+            pause_toggle.triggered.connect(screen.set_paused)
+            menu.addAction(pause_toggle)
+
             menu.addSeparator()
             if root is not None:
                 state_menu = menu.addMenu("Character state")

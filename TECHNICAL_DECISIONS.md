@@ -142,3 +142,15 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **API:** Ollama `/api/generate` with `images` field (base64-encoded JPEG). Same pattern as text chat.
 - **Privacy:** Respect `privacy.screen_awareness_enabled` (default `false` in config) and `privacy.excluded_apps` list. Never auto-upload. Only capture on explicit user request or manual trigger.
 - **UI:** "Analyse screen" in right-click context menu. Result fed back to chat panel as an AI response.
+
+---
+
+## TD-014 — Phase 9 Screen Awareness (implemented)
+- **Date:** 2026-12-30
+- **Capture:** `mss>=10.0,<11.0` (MIT) with `PIL.ImageGrab` fallback; Pillow 13.0.0 for JPEG encoding. Images downscaled to max width 1280, JPEG quality from `screen_awareness.jpeg_quality` (default 70). Captured images stay in memory — never written to disk.
+- **Vision model:** pulled `moondream:latest` (1.7 GB) instead of `llava:7b` for 6 GB VRAM safety beside `qwen2.5:3b`. `select_vision_model()` prefers moondream, then llava variants; configurable via `screen_awareness.vision_model`.
+- **API:** Ollama `/api/generate` with `images: [base64_jpeg]`, `stream: false`, `num_predict: 256`, `temperature: 0.2`. Background daemon thread. If the model returns an empty response, retries once with the simple prompt "Describe what is in this image in one short sentence." (observed moondream returning empty for some phrasings).
+- **Privacy controls:** `privacy.screen_awareness_enabled` (default false), pause toggle, `privacy.excluded_apps` matched as lowercase substrings against the foreground process name (blocks capture). Periodic analysis OFF by default (`screen_awareness.periodic_analysis=false`, `interval_sec=60`). Visible status in chat header (`screen: on/off/paused`).
+- **UI wiring:** Context menu items "Analyse screen", "Screen awareness" toggle, "Pause screen awareness"; chat panel 📸 button and phrase routing ("what's on my screen", "analyse the screen", etc.); manual analysis bypasses enabled/paused but still respects excluded apps.
+- **Tests:** 9 new tests in `TestPhase9ScreenAwareness`; 60/60 pass. Live end-to-end verified with real capture and moondream.
+- **Known:** analysis results are shown in chat but not stored in memory DB yet.

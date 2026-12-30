@@ -47,6 +47,7 @@ class _ResponseBridge(QObject):
     tts_ended = Signal()
     voice_error = Signal(str)
     listening_started = Signal()
+    screen_ready = Signal(str, str)        # (answer, error)
 
 
 # ---------------------------------------------------------------------------
@@ -115,10 +116,17 @@ class ChatPanel(QWidget):
     # Emitted when the character should switch animation state
     animation_state_changed = Signal(str)
 
-    def __init__(self, brain: AiBrain, voice=None, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        brain: AiBrain,
+        voice=None,
+        screen=None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._brain = brain
         self._voice = voice         # VoiceEngine | None
+        self._screen = screen       # ScreenAwareness | None
         self._tts_enabled = True    # user toggle
         self._bridge = _ResponseBridge()
         self._bridge.response_ready.connect(self._on_response)
@@ -128,6 +136,7 @@ class ChatPanel(QWidget):
         self._bridge.tts_ended.connect(self._on_tts_ended)
         self._bridge.voice_error.connect(self._on_voice_error)
         self._bridge.listening_started.connect(self._on_listening_started)
+        self._bridge.screen_ready.connect(self._on_screen_result)
 
         # Wire voice engine callbacks → bridge signals
         if self._voice is not None:
@@ -179,6 +188,10 @@ class ChatPanel(QWidget):
         self._status_label = QLabel("initialising…")
         self._status_label.setObjectName("statusLabel")
         header.addWidget(self._status_label)
+        self._screen_status_label = QLabel("")
+        self._screen_status_label.setObjectName("statusLabel")
+        self._screen_status_label.setVisible(self._screen is not None)
+        header.addWidget(self._screen_status_label)
         root.addLayout(header)
 
         # --- Divider ---
@@ -220,6 +233,14 @@ class ChatPanel(QWidget):
         self._mic_btn.clicked.connect(self._toggle_mic)
         input_row.addWidget(self._mic_btn)
 
+        # Screen analysis button (manual screenshot analysis)
+        self._screen_btn = QPushButton("📸")
+        self._screen_btn.setFixedWidth(40)
+        self._screen_btn.setToolTip("Analyse the screen (takes one screenshot, local only)")
+        self._screen_btn.setVisible(self._screen is not None)
+        self._screen_btn.clicked.connect(lambda: self.analyse_screen())
+        input_row.addWidget(self._screen_btn)
+
         root.addLayout(input_row)
 
         # --- Bottom row: clear + TTS toggle ---
@@ -250,6 +271,7 @@ class ChatPanel(QWidget):
 
         # Kick off status refresh
         self._refresh_status()
+        self._refresh_screen_status()
 
     # ------------------------------------------------------------------
     # Send / receive
@@ -260,6 +282,11 @@ class ChatPanel(QWidget):
         if not text:
             return
         self._input.clear()
+        # Recognise screen questions and route them to the vision model
+        if self._is_screen_question(text):
+            self._add_bubble(text, "user")
+            self.analyse_screen(text)
+            return
         self._add_bubble(text, "user")
         self._set_ui_thinking(True)
         # Signal character to show "listening" then "talking"
@@ -292,6 +319,67 @@ class ChatPanel(QWidget):
     @Slot(str)
     def _on_status_changed(self, status: str) -> None:
         self._update_status_label(status)
+
+    # ------------------------------------------------------------------
+    # Screen awareness (Phase 9)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _is_screen_question(text: str) -> bool:
+        """Return True when the user asks about the current screen."""
+        t = text.lower().strip()
+        phrases = (
+            "what's on my screen",
+            "what is on my screen",
+            "whats on my screen",
+            "what is on the screen",
+            "analyse my screen",
+            "analyze my screen",
+            "analyse the screen",
+            "analyze the screen",
+            "describe my screen",
+            "look at my screen",
+            "explain my screen",
+            "read my screen",
+            "see my screen",
+        )
+        return any(p in t for p in phrases)
+
+    def analyse_screen(self, question: str = "") -> None:
+        """Trigger a manual screen capture + vision analysis."""
+        if self._screen is None:
+            self._add_bubble("⚠ Screen awareness is not available.", "error")
+            return
+        self._set_ui_thinking(True)
+        self.animation_state_changed.emit("listening")
+        self._screen.analyse(
+            question,
+            callback=lambda text, err: self._bridge.screen_ready.emit(text, err or ""),
+            force=True,
+        )
+
+    def show_screen_result(self, text: str, error: str | None = None) -> None:
+        """Show a screen analysis result (safe to call from any thread)."""
+        self._bridge.screen_ready.emit(text, error or "")
+
+    @Slot(str, str)
+    def _on_screen_result(self, text: str, error: str) -> None:
+        self._set_ui_thinking(False)
+        self._refresh_screen_status()
+        if error:
+            self._add_bubble(f"⚠ {error}", "error")
+            self.animation_state_changed.emit("idle")
+            return
+        self._add_bubble(text, "assistant")
+        self.animation_state_changed.emit("talking")
+        if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
+            self._voice.speak(text)
+        else:
+            self.animation_state_changed.emit("idle")
+
+    def _refresh_screen_status(self) -> None:
+        if self._screen is not None:
+            self._screen_status_label.setText(self._screen.status_text())
 
     # ------------------------------------------------------------------
     # Helpers
@@ -344,6 +432,7 @@ class ChatPanel(QWidget):
 
     def _clear(self) -> None:
         self._brain.clear_context()
+        self._refresh_screen_status()
         # Remove all message bubbles from the scroll area
         while self._messages_layout.count():
             item = self._messages_layout.takeAt(0)

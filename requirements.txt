@@ -23,3 +23,9 @@ openwakeword>=0.6.0,<1.0.0
 psutil>=5.9,<8.0
 # pywin32: Windows API bindings (GetForegroundWindow, GetWindowThreadProcessId).
 pywin32>=306
+
+# Phase 9 — Screen Awareness (zero-budget, MIT/HIP licensed)
+# mss: fast screen capture, fallback to Pillow ImageGrab.
+mss>=10.0,<11.0
+# Pillow: JPEG encoding and optional resizing of captured screens.
+pillow>=10.0,<14.0

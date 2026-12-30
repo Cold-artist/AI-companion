@@ -179,3 +179,18 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 **User Prompt (verbatim):** `just update everything in the files so when ur token ends other ganet can work form where ul eft`
 **Requirement:** Fully update HANDOFF.md, USER_PROMPTS.md, and TECHNICAL_DECISIONS.md so the next agent has a complete, accurate, self-contained starting point.
 **Action:** All five mandatory documents updated. Committed and pushed.
+
+---
+
+## Entry 34 — 2026-12-30 (Phase 9 — Screen Awareness)
+
+**User Prompt (verbatim):** `so just read all the files and understand what needs to be done and see if u can do that task`
+
+**Requirement:** Read all project documents, understand the pending work, and implement it if possible.
+
+**Action:** Implemented Phase 9 — Screen Awareness:
+- Added `screen_awareness.py` (mss capture, Pillow JPEG, Ollama vision via `moondream:latest`, privacy controls, optional periodic analysis).
+- Added `screen_awareness.*` config keys; added `mss` + `pillow` to requirements.
+- Wired chat panel (📸 button, screen-question routing, status label) and context menu (Analyse screen, Screen awareness toggle, Pause screen awareness).
+- Pulled `moondream:latest` (1.7 GB) and verified live screen capture + analysis.
+- 60/60 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-014).

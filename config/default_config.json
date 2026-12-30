@@ -39,6 +39,12 @@
     "memory_enabled": true,
     "excluded_apps": []
   },
+  "screen_awareness": {
+    "vision_model": "moondream",
+    "periodic_analysis": false,
+    "interval_sec": 60,
+    "jpeg_quality": 70
+  },
   "logging": {
     "level": "INFO",
     "file": "logs/companion.log",
