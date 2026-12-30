@@ -312,3 +312,4 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Connected the listen-start/wake signal to `_show_on_wake()` in `app.py`: restores a minimized window with `showNormal()`, shows a hidden window, and raises/activates it.
 - 117/117 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-022). Committed and pushed to `origin/main`.
 - Noted limit: "Exit companion" quits the app, so wake detection is off after a full exit; "Hide companion" keeps the app listening in the tray.
+- Fix: added the missing `listening_ended` signal on `_ResponseBridge` after a live launch crashed in `ChatPanel.__init__`. Relaunched successfully; 117/117 tests pass.

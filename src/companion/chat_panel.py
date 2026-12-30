@@ -47,6 +47,7 @@ class _ResponseBridge(QObject):
     tts_ended = Signal()
     voice_error = Signal(str)
     listening_started = Signal()
+    listening_ended = Signal()
     screen_ready = Signal(str, str)        # (answer, error)
     online_ready = Signal(str, str)        # (answer_with_sources, error)
     notice = Signal(str)                  # silent notice bubble (no speech)
