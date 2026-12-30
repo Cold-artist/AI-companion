@@ -115,7 +115,7 @@ Rectangle {
     }
 
     Rectangle {
-        visible: sceneRoot.animationState === "listening" || sceneRoot.animationState === "talking"
+        visible: sceneRoot.animationState !== "idle"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 12
@@ -128,7 +128,17 @@ Rectangle {
             anchors.centerIn: parent
             color: "white"
             font.pixelSize: 16
-            text: sceneRoot.animationState === "listening" ? "Listening…" : "Speaking…"
+            text: {
+                switch (sceneRoot.animationState) {
+                case "walking": return "Walking"
+                case "sitting": return "Sitting"
+                case "sleeping": return "Zzz…"
+                case "waking": return "Waking…"
+                case "listening": return "Listening…"
+                case "talking": return "Speaking…"
+                default: return ""
+                }
+            }
         }
     }
 }
