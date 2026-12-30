@@ -5,10 +5,14 @@
 - Phase 1 — Project Foundation: **complete**.
 - Phase 2 — Character Integration: **complete** (editable procedural Blender model, GLB export, native Qt Quick 3D runtime loading).
 - Phase 3 — Character Animations: **active**. Several selectable prototype states exist; rigged animation quality and expression coverage remain incomplete.
-- Git: previous checkpoint was `c3c4f61`; this Balsam integration is the current uncommitted task.
+- Git: previous pushed checkpoint is `d95cf66`; current preview/gait fixes need commit/push.
 
 ## Last Completed Task
 
+- Captured the native Walking preview and found the experimental Balsam component rendered a giant flattened brown mesh despite reporting `Ready`.
+- Restored the original GLB `RuntimeLoader` as the default visible path (`useBalsamComponent: false`); a native capture shows the complete character. Balsam pivots remain available for diagnosis.
+- Fixed the RuntimeLoader Talking mouth overlay scale/visibility so it no longer obscures the character.
+- Default RuntimeLoader reports `Ready`/`loaded` with zero QML errors; app smoke test and all 6 existing tests pass.
 - Added reproducible leg pivots in `assets/character/convert_for_qt.py`. It groups each trouser leg, sneaker, sole, and laces around a hip pivot while preserving world positions.
 - Updated the QML walking cycle to swing the left/right leg pivots in opposition, alongside the existing body shift/rock.
 - Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
@@ -18,23 +22,24 @@
 ## Current Implementation
 
 - Blender source: `assets/character/create_character.py`; generated runtime model: `assets/character/shubh_companion.glb`.
-- Rendering stack: Blender 5.3.1 exports GLB; `assets/character/convert_for_qt.py` uses PySide6 Balsam to generate the tracked QML/mesh component loaded by `src/companion/ui/character_scene.qml`. RuntimeLoader remains as fallback.
+- Rendering stack: Blender 5.3.1 exports GLB; `src/companion/ui/character_scene.qml` uses RuntimeLoader by default. Balsam-generated QML/mesh component and limb pivots are an experimental alternate path toggled by `useBalsamComponent`.
 - `src/companion/character_view.py` creates the QQuickWidget and left-dragging the view moves its host window.
 - `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking in a state selector.
-- QML animates the whole model for idle/body sway and sitting/sleeping/waking transforms. Walking now swings both leg and arm mesh groups around pivots.
+- Default RuntimeLoader path animates whole-model idle/walking/sitting/sleeping/waking transforms. The experimental Balsam path has leg/arm pivots but currently has a severe visual scale/geometry issue.
 - Talking changes the QML mouth mesh. Listening/Talking and other non-idle states show a cue badge.
 - The Blender script writes `data/character_preview.png` for local review; `data/` is gitignored and must not be committed.
 
 ## Known Limitations
 
 - Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
+- Balsam-generated component is not visually usable yet: native capture showed a giant flattened brown shape. Keep RuntimeLoader default until fixed and confirmed by a screenshot.
 - Walking has pivot-driven arm/leg motion; sitting/sleeping/waking still use whole-model transforms and need more natural pose work.
 - Facial expression support is currently only a mouth shape change for Talking. Listening does not yet affect the face; no eye/brow expression set exists.
 - Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
 ## Exact Next Task
 
-Continue Phase 3 only. Inspect the arm/leg gait visually on the native desktop and adjust amplitude/timing. Then refine sitting/sleeping poses and add basic eye/brow expressions. Keep RuntimeLoader fallback, all state selector options, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Diagnose the Balsam visual geometry/scale issue by comparing generated mesh bounds with QML transforms, then capture/inspect the native preview before re-enabling pivot-driven gait. Keep RuntimeLoader default until verified. After that, refine gait timing, sitting/sleeping poses, and basic eye/brow expressions. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
