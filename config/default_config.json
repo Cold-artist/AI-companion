@@ -57,6 +57,16 @@
     "search_roots": [],
     "max_file_results": 20
   },
+  "behaviour": {
+    "enabled": true,
+    "greeting": true,
+    "autonomous_reactions": true,
+    "break_reminders": true,
+    "break_reminder_minutes": 60,
+    "sleep_after_sec": 300,
+    "idle_posture_sec": 90,
+    "tick_sec": 10
+  },
   "logging": {
     "level": "INFO",
     "file": "logs/companion.log",

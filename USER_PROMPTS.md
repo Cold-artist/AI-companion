@@ -223,3 +223,17 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Added `automation.*` config keys; added `pyautogui` to requirements.
 - Wired chat routing (including `yes`/`no` confirmations), context-menu "Open application" and "Search files", reminder notices.
 - 88/88 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-016). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 37 — 2026-12-30 (Phase 12 — Behaviour Engine + When can I see the companion)
+
+**User Prompt (verbatim):** `sure go for it also when will  i be able to see my comapanio n on screen`
+
+**Requirement:** Implement Phase 12 — Behaviour Engine per PRD. Also answer when the character will be visible on screen.
+
+**Action:** Implemented Phase 12:
+- Added `behaviour_engine.py` (moods, greeting, sleep/wake on inactivity, idle posture changes, app-activity reactions, task celebration, break reminders).
+- Added `behaviour.*` config keys; wired Qt signal bridge for character states/expressions, chat activity hook, app-change hook.
+- 101/101 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-017). Committed and pushed to `origin/main`.
+- Answered: character overlay already runs from Phase 4; launch with `& '.\.venv\Scripts\python.exe' main.py`.

@@ -133,6 +133,8 @@ class ChatPanel(QWidget):
         self._researcher = researcher  # OnlineResearcher | None
         self._automation = automation  # AutomationManager | None
         self._tts_enabled = True    # user toggle
+        # Optional callback fired when the user interacts (Phase 12 behaviour)
+        self.on_user_activity = None
         self._bridge = _ResponseBridge()
         self._bridge.response_ready.connect(self._on_response)
         self._bridge.status_changed.connect(self._on_status_changed)
@@ -287,6 +289,11 @@ class ChatPanel(QWidget):
         text = self._input.text().strip()
         if not text:
             return
+        if self.on_user_activity is not None:
+            try:
+                self.on_user_activity()
+            except Exception as exc:
+                logger.debug("on_user_activity error: %s", exc)
         self._input.clear()
         # Recognise screen questions and route them to the vision model
         if self._is_screen_question(text):
@@ -556,6 +563,11 @@ class ChatPanel(QWidget):
     @Slot(str)
     def _on_transcript(self, text: str) -> None:
         """STT finished — treat transcript as typed input."""
+        if self.on_user_activity is not None:
+            try:
+                self.on_user_activity()
+            except Exception:
+                pass
         self._mic_btn.setText("🎤")
         self._mic_btn.setEnabled(True)
         if text.strip():

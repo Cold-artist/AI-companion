@@ -23,6 +23,7 @@ from companion.modules.app_awareness import AppAwareness
 from companion.modules.screen_awareness import ScreenAwareness
 from companion.modules.online_research import OnlineResearcher
 from companion.modules.automation import AutomationManager
+from companion.modules.behaviour_engine import BehaviourEngine
 
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
@@ -460,12 +461,49 @@ def run_gui(
         # Phase 11 — Computer Automation (apps, files, browser, permissions)
         automation = AutomationManager(config)
 
+        # Phase 12 — Behaviour Engine (mood, idle, greetings, reminders)
+        from PySide6.QtCore import QObject, Signal
+
+        class _BehaviourBridge(QObject):
+            state_changed = Signal(str)
+            expression_changed = Signal(str)
+
+        behaviour_bridge = _BehaviourBridge()
+
+        def _apply_behaviour_state(state: str) -> None:
+            root = window.character_view.rootObject()
+            if root is not None:
+                root.setProperty("animationState", state)
+
+        def _apply_behaviour_expression(expression: str) -> None:
+            root = window.character_view.rootObject()
+            if root is not None:
+                root.setProperty("expressionState", expression)
+
+        behaviour_bridge.state_changed.connect(_apply_behaviour_state)
+        behaviour_bridge.expression_changed.connect(_apply_behaviour_expression)
+
+        behaviour = BehaviourEngine(config, app_awareness=awareness)
+        behaviour.on_state = behaviour_bridge.state_changed.emit
+        behaviour.on_expression = behaviour_bridge.expression_changed.emit
+
+        # Feed app changes into both the brain and the behaviour engine
+        _prev_on_app_changed = awareness.on_app_changed
+
+        def _on_app_changed_with_behaviour(info: dict) -> None:
+            if _prev_on_app_changed:
+                _prev_on_app_changed(info)
+            behaviour.on_app_changed(info)
+
+        awareness.on_app_changed = _on_app_changed_with_behaviour
+
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
 
         # Clean shutdown for memory + voice
         def _on_about_to_quit() -> None:
+            behaviour.stop()
             automation.reminders.stop()
             voice.stop()
             screen.stop()
@@ -491,6 +529,11 @@ def run_gui(
 
         # Reminders appear in chat
         automation.reminders.on_remind = chat.show_notice
+
+        # Behaviour messages appear in chat; user activity wakes the companion
+        behaviour.on_message = chat.show_notice
+        chat.on_user_activity = behaviour.notify_interaction
+        behaviour.start()
 
         # Periodic screen analysis results (default OFF) feed the chat panel
         screen.on_periodic_analysis = lambda text, err: chat.show_screen_result(text, err)

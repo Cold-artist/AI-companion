@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After Phase 11 completion — Computer Automation
-**Next agent starts here:** Phase 12 — Behaviour Engine (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
+**Last updated:** After Phase 12 completion — Behaviour Engine
+**Next agent starts here:** Phase 13 — Optimisation & Stability (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
 
 ---
 
@@ -20,8 +20,8 @@
 | 9 | Screen Awareness | ✅ Complete |
 | 10 | Online Intelligence | ✅ Complete |
 | 11 | Computer Automation | ✅ Complete |
-| 12 | Behaviour Engine | 🔲 Next |
-| 13 | Optimisation & Stability | 🔲 Pending |
+| 12 | Behaviour Engine | ✅ Complete |
+| 13 | Optimisation & Stability | 🔲 Next |
 
 ---
 
@@ -37,6 +37,7 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
+- **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned/sleepy), sleeps after 5 min idle and wakes on interaction, occasional idle posture changes, reacts to app activity (sitting for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
 - **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
 - **Online intelligence (Phase 10)** — detects internet availability; searches DuckDuckGo HTML (no API key); optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
 
@@ -75,21 +76,23 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 ---
 
-## Exact Next Task — Phase 12: Behaviour Engine
+## Exact Next Task — Phase 13: Optimisation and Stability
 
-### PRD objectives (§16 Phase 12)
-1. Mood management.
-2. Idle behaviour.
-3. Greetings.
-4. Autonomous reactions.
-5. Break reminders.
-6. Activity-based behaviour.
+### PRD objectives (§16 Phase 13)
+1. Reduce RAM consumption.
+2. Optimise GPU usage.
+3. Improve startup speed.
+4. Improve model loading.
+5. Fix animation issues (Balsam visual-scale/geometry defect).
+6. Test offline functionality.
+7. Test online functionality.
+8. Test long-running stability.
 
 ### Notes for next agent
-- Character states already exist in QML: idle/walking/sitting/sleeping/waking/listening/talking and expressions neutral/happy/concerned/curious/sleepy.
-- Activity context is available from `AppAwareness`; long working sessions should trigger break reminders.
-- Autonomous interactions must be configurable and not annoying (PRD §11.3).
-- Ask for user approval before starting Phase 12 (phase gate rule).
+- Known animation defect: Balsam component proportions slightly off; fix in QML or regenerate with Balsam.
+- Optional: add gaze/mouse following (not yet supported by QML scene).
+- Verify `--no-gui`, full GUI launch, model unloading, and memory usage.
+- Ask for user approval before starting Phase 13 (phase gate rule).
 
 ---
 
@@ -107,7 +110,7 @@ AI companion/
 ├── config/default_config.json               Default config
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
-│   ├── app.py                               Main window, tray, Phase 4-11 wiring
+│   ├── app.py                               Main window, tray, Phase 4-12 wiring
 │   ├── character_view.py                    Qt Quick 3D widget + drag
 │   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
 │   ├── config.py                            Config load/save/merge
@@ -118,11 +121,12 @@ AI companion/
 │       ├── ai_brain.py                      Ollama client, model selection, context
 │       ├── app_awareness.py                 Foreground app detection (Phase 8)
 │       ├── automation.py                    Computer automation (Phase 11)
+│       ├── behaviour_engine.py              Mood, idle, greetings (Phase 12)
 │       ├── memory_engine.py                 SQLite memory store (Phase 7)
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 88 tests (Phases 1-11, all pass)
+├── tests/test_foundation.py                 101 tests (Phases 1-12, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -167,9 +171,9 @@ AI companion/
 ## Rules for the Next Agent
 
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
-2. Wait for user approval, then start Phase 12 — Behaviour Engine. Do not skip phases.
+2. Wait for user approval, then start Phase 13 — Optimisation & Stability. Do not skip phases.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 88 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 101 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -190,3 +194,5 @@ AI companion/
 | moondream sometimes returns empty text | Info | Module retries once with simpler prompt. |
 | DDG HTML parsing can break on markup changes | Info | Config allows another search URL. |
 | Automation GUI menu/dialogs not visually checked | Low | Unit tests + live checks only. |
+| Behaviour engine GUI animation wiring not visually checked | Low | State/expression changes use a thread-safe signal bridge. |
+| No mouse-gaze / look-at-mouse behaviour | Low | QML has no gaze property yet; Phase 13. |

@@ -183,3 +183,18 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Routing:** `AutomationManager.execute(text)` returns `(handled, reply)`; chat panel checks it before online/AI routing. Context menu adds "Open application" and "Search files" input dialogs.
 - **Reminders:** simple `ReminderManager` with timer threads; fires into chat via callback.
 - **Tests:** 16 new tests in `TestPhase11Automation`; 88/88 pass. GUI menu/dialog wiring not visually checked.
+
+---
+
+## TD-017 — Phase 12 Behaviour Engine (implemented)
+- **Date:** 2026-12-30
+- **Module:** `src/companion/modules/behaviour_engine.py` — pure Python, no Qt imports.
+- **Moods:** neutral, happy, curious, concerned, sleepy; mapped to existing QML `expressionState` values. Temporary moods decay back to neutral after a set duration.
+- **Idle/greeting:** greeting on first tick after start (configurable); sleeps after `behaviour.sleep_after_sec` (default 300 s) of no interaction, waking with a short message on next interaction; occasional idle posture changes every `behaviour.idle_posture_sec` (default 90 s).
+- **Break reminders:** counts active work time (work app categories or recent interaction); reminds after `behaviour.break_reminder_minutes` (default 60), with cooldown and reset. Disable via `behaviour.break_reminders=false`.
+- **Activity reactions:** `on_app_changed(info)` reacts to media/game (sitting, happy), work apps (curious, idle), communication (quiet neutral), and stays quiet while sleeping. Disable via `behaviour.autonomous_reactions=false`.
+- **Task celebration:** `notify_task_completed()` sets happy mood, talking state, and a short message.
+- **Threading:** background daemon thread calls public `tick()` every `behaviour.tick_sec` (default 10 s); deterministic for tests. Callbacks `on_state`, `on_expression`, `on_message`.
+- **UI wiring:** app.py uses a `QObject` signal bridge (`_BehaviourBridge`) so state/expression changes apply on the Qt main thread; messages go to chat via `show_notice`; `ChatPanel.on_user_activity` calls `notify_interaction()` on send/voice input; app-change callback feeds both brain and behaviour engine.
+- **Not implemented:** "look towards the mouse" — the current QML scene has no eye/gaze property; deferred to Phase 13.
+- **Tests:** 13 new tests in `TestPhase12BehaviourEngine`; 101/101 pass. GUI animation wiring not visually checked.

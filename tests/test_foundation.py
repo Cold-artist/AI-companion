@@ -970,5 +970,151 @@ class TestPhase11Automation(unittest.TestCase):
             self.assertEqual(cfg.get("automation.max_file_results"), 20)
 
 
+
+class TestPhase12BehaviourEngine(unittest.TestCase):
+    """Unit tests for the Behaviour Engine (deterministic tick, no threads needed)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine, MOODS, MOOD_EXPRESSION
+        self.assertTrue(callable(BehaviourEngine))
+        self.assertIn("happy", MOODS)
+        self.assertEqual(MOOD_EXPRESSION["curious"], "curious")
+
+    def test_initial_state(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        self.assertEqual(b.mood, "neutral")
+        self.assertEqual(b.state, "idle")
+        self.assertEqual(b.expression, "neutral")
+        self.assertFalse(b.is_sleeping)
+
+    def test_set_mood_updates_expression(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b.set_mood("happy", duration_sec=10)
+        self.assertEqual(b.mood, "happy")
+        self.assertEqual(b.expression, "happy")
+        with self.assertRaises(ValueError):
+            b.set_mood("angry")
+
+    def test_greet_sends_message_and_sets_state(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine, GREETINGS
+        b = BehaviourEngine()
+        states: list = []
+        messages: list = []
+        b.on_state = states.append
+        b.on_message = messages.append
+        msg = b.greet()
+        self.assertIn(msg, GREETINGS)
+        self.assertEqual(messages, [msg])
+        self.assertIn("waking", states)
+
+    def test_notify_interaction_wakes_from_sleep(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine, WAKE_MESSAGES
+        b = BehaviourEngine()
+        b._sleeping = True
+        messages: list = []
+        b.on_message = messages.append
+        b.notify_interaction()
+        self.assertFalse(b.is_sleeping)
+        self.assertEqual(b.state, "waking")
+        self.assertTrue(messages)
+        self.assertIn(messages[0], WAKE_MESSAGES)
+
+    def test_tick_sleeps_after_inactivity(self) -> None:
+        import time
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b._greet_pending = False
+        b._last_interaction = time.time() - 400
+        b.tick()
+        self.assertTrue(b.is_sleeping)
+        self.assertEqual(b.state, "sleeping")
+        self.assertEqual(b.expression, "sleepy")
+
+    def test_tick_sends_break_reminder(self) -> None:
+        import time
+        from companion.modules.behaviour_engine import BehaviourEngine, BREAK_MESSAGE
+        b = BehaviourEngine()
+        b._greet_pending = False
+        b._last_category = "code_editor"
+        b._worked_seconds = 61 * 60
+        b._break_minutes = 60
+        b._last_break_reminder = time.time() - 120 * 60
+        b._last_tick = time.time()
+        messages: list = []
+        b.on_message = messages.append
+        b.tick()
+        self.assertIn(BREAK_MESSAGE, messages)
+        self.assertEqual(b.mood, "concerned")
+        self.assertEqual(b.state, "talking")
+        self.assertEqual(b._worked_seconds, 0.0)
+
+    def test_break_reminder_disabled(self) -> None:
+        import time
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b._greet_pending = False
+        b._break_enabled = False
+        b._last_category = "code_editor"
+        b._worked_seconds = 99999
+        b._last_break_reminder = 0
+        b._last_tick = time.time()
+        messages: list = []
+        b.on_message = messages.append
+        b.tick()
+        self.assertEqual(messages, [])
+
+    def test_notify_task_completed_celebrates(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine, CELEBRATE_MESSAGE
+        b = BehaviourEngine()
+        messages: list = []
+        b.on_message = messages.append
+        b.notify_task_completed()
+        self.assertEqual(b.mood, "happy")
+        self.assertEqual(b.expression, "happy")
+        self.assertEqual(messages, [CELEBRATE_MESSAGE])
+
+    def test_app_reactions(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b.on_app_changed({"category": "media"})
+        self.assertEqual(b.state, "sitting")
+        self.assertEqual(b.expression, "happy")
+        b.on_app_changed({"category": "code_editor"})
+        self.assertEqual(b.expression, "curious")
+
+    def test_app_reactions_quiet_while_sleeping(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
+        b = BehaviourEngine()
+        b._sleeping = True
+        b.on_app_changed({"category": "media"})
+        self.assertEqual(b.state, "idle")
+
+    def test_disabled_engine_start_is_noop(self) -> None:
+        import tempfile, json
+        from pathlib import Path
+        from companion.config import ConfigManager
+        from companion.modules.behaviour_engine import BehaviourEngine
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cfg.json"
+            p.write_text(json.dumps({"behaviour": {"enabled": False}}))
+            cfg = ConfigManager(user_path=p)
+            b = BehaviourEngine(cfg)
+            b.start()
+            self.assertIsNone(b._thread)
+            b.tick()  # must not raise or emit
+
+    def test_behaviour_config_defaults(self) -> None:
+        from companion.config import ConfigManager
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(user_path=Path(tmp) / "config.json")
+            self.assertTrue(cfg.get("behaviour.enabled"))
+            self.assertEqual(cfg.get("behaviour.break_reminder_minutes"), 60)
+            self.assertEqual(cfg.get("behaviour.sleep_after_sec"), 300)
+
+
 if __name__ == "__main__":
     unittest.main()
