@@ -108,7 +108,7 @@ def run_gui(
             animation_layout.addWidget(animation_selector)
             expression_label = QLabel("Facial expression")
             expression_selector = QComboBox()
-            expression_selector.addItems(["Neutral", "Happy", "Concerned", "Curious"])
+            expression_selector.addItems(["Neutral", "Happy", "Concerned", "Curious", "Sleepy"])
             expression_selector.currentTextChanged.connect(
                 lambda expression: character_view.rootObject().setProperty("expressionState", expression.lower())
                 if character_view.rootObject() is not None

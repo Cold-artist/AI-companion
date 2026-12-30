@@ -73,6 +73,10 @@ Rectangle {
         character.rightBrowPivotNode.eulerRotation = Qt.vector3d(0, 0, rightAngle)
         character.leftBrowPivotNode.position = Qt.vector3d(-0.15, expressionState === "curious" ? 3.49 : 3.46, 0.29)
         character.rightBrowPivotNode.position = Qt.vector3d(0.15, 3.46, 0.29)
+        var eyeHeight = expressionState === "sleepy" ? 0.12
+            : (expressionState === "concerned" ? 0.72 : (expressionState === "happy" ? 0.82 : 1.0))
+        character.leftEyePivotNode.scale = Qt.vector3d(1, eyeHeight, 1)
+        character.rightEyePivotNode.scale = Qt.vector3d(1, eyeHeight, 1)
     }
 
     Behavior on x { NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }

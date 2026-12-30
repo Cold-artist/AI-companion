@@ -10,6 +10,8 @@ Node {
     property alias raisedArmPivotNode: raisedArmPivot
     property alias leftBrowPivotNode: leftBrowPivot
     property alias rightBrowPivotNode: rightBrowPivot
+    property alias leftEyePivotNode: leftEyePivot
+    property alias rightEyePivotNode: rightEyePivot
 
     // Resources
     PrincipledMaterial {
@@ -127,26 +129,8 @@ Node {
                 warm_skin_material
             ]
         }
-        Model {
-            id: eye_glint
-            objectName: "eye glint"
-            position: Qt.vector3d(-0.16, 3.32, 0.369)
-            scale: Qt.vector3d(0.012, 0.012, 0.008)
-            source: "meshes/sphere_013_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
-        Model {
-            id: eye_glint_001
-            objectName: "eye glint.001"
-            position: Qt.vector3d(0.16, 3.32, 0.369)
-            scale: Qt.vector3d(0.012, 0.012, 0.008)
-            source: "meshes/sphere_017_mesh.mesh"
-            materials: [
-                white_sneaker_soles_material
-            ]
-        }
+
+
         Node {
             id: leftBrowPivot
             objectName: "leftBrowPivot"
@@ -697,25 +681,55 @@ Node {
                 dark_wavy_hair_material
             ]
         }
-        Model {
-            id: visible_eye_behind_lens
-            objectName: "visible eye behind lens"
-            position: Qt.vector3d(-0.15, 3.3, 0.346)
-            scale: Qt.vector3d(0.075, 0.055, 0.025)
-            source: "meshes/sphere_012_mesh.mesh"
-            materials: [
-                dark_eyes_material
-            ]
+        Node {
+            id: leftEyePivot
+            objectName: "leftEyePivot"
+            position: Qt.vector3d(-0.15, 3.3, 0.35)
+            Model {
+                id: visible_eye_behind_lens
+                objectName: "visible eye behind lens"
+                position: Qt.vector3d(0, 0, -0.004)
+                scale: Qt.vector3d(0.075, 0.055, 0.025)
+                source: "meshes/sphere_012_mesh.mesh"
+                materials: [
+                    dark_eyes_material
+                ]
+            }
+            Model {
+                id: eye_glint
+                objectName: "eye glint"
+                position: Qt.vector3d(-0.01, 0.02, 0.019)
+                scale: Qt.vector3d(0.012, 0.012, 0.008)
+                source: "meshes/sphere_013_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
         }
-        Model {
-            id: visible_eye_behind_lens_001
-            objectName: "visible eye behind lens.001"
-            position: Qt.vector3d(0.15, 3.3, 0.346)
-            scale: Qt.vector3d(0.075, 0.055, 0.025)
-            source: "meshes/sphere_016_mesh.mesh"
-            materials: [
-                dark_eyes_material
-            ]
+        Node {
+            id: rightEyePivot
+            objectName: "rightEyePivot"
+            position: Qt.vector3d(0.15, 3.3, 0.35)
+            Model {
+                id: visible_eye_behind_lens_001
+                objectName: "visible eye behind lens.001"
+                position: Qt.vector3d(0, 0, -0.004)
+                scale: Qt.vector3d(0.075, 0.055, 0.025)
+                source: "meshes/sphere_016_mesh.mesh"
+                materials: [
+                    dark_eyes_material
+                ]
+            }
+            Model {
+                id: eye_glint_001
+                objectName: "eye glint.001"
+                position: Qt.vector3d(0.01, 0.02, 0.019)
+                scale: Qt.vector3d(0.012, 0.012, 0.008)
+                source: "meshes/sphere_017_mesh.mesh"
+                materials: [
+                    white_sneaker_soles_material
+                ]
+            }
         }
 
 

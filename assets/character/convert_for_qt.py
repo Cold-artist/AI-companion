@@ -39,6 +39,8 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "raisedArmPivot": (-0.48, 2.48, 0.0),
         "leftBrowPivot": (-0.15, 3.46, 0.29),
         "rightBrowPivot": (0.15, 3.46, 0.29),
+        "leftEyePivot": (-0.15, 3.30, 0.35),
+        "rightEyePivot": (0.15, 3.30, 0.35),
     }
     groups = {
         "leftLegPivot": ["left_trouser_leg", "left_sneaker", "left_sneaker_sole", "left_lace_1", "left_lace_2", "left_lace_3"],
@@ -47,6 +49,8 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "raisedArmPivot": ["raised_upper_sleeve", "raised_forearm", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4"],
         "leftBrowPivot": ["eyebrow"],
         "rightBrowPivot": ["eyebrow_001"],
+        "leftEyePivot": ["visible_eye_behind_lens", "eye_glint"],
+        "rightEyePivot": ["visible_eye_behind_lens_001", "eye_glint_001"],
     }
     replacements: dict[int, tuple[int, str]] = {}
     for pivot_id, model_ids in groups.items():
@@ -89,6 +93,8 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "    property alias raisedArmPivotNode: raisedArmPivot\n"
         "    property alias leftBrowPivotNode: leftBrowPivot\n"
         "    property alias rightBrowPivotNode: rightBrowPivot\n"
+        "    property alias leftEyePivotNode: leftEyePivot\n"
+        "    property alias rightEyePivotNode: rightEyePivot\n"
     )
     if root_marker not in text:
         raise RuntimeError("Unexpected Balsam root layout")

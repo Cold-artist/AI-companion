@@ -17,7 +17,9 @@
 - Updated the QML walking cycle to swing the left/right leg pivots in opposition, alongside the existing body shift/rock.
 - Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
 - Added Neutral/Happy/Concerned/Curious expression selector; the Balsam converter now groups both eyebrows under pivots and QML adjusts their angles/height.
+- Added Sleepy expression; generated eye pivots scale the eyes for Sleepy, Concerned, and Happy while brow pivots provide the primary visible change.
 - Native expression/state check (`Happy` → `Curious` → Talking) reports `Ready`/`loaded` with zero QML errors.
+- Native Sleepy/Curious expression check reports `Ready`/`loaded`, zero QML errors; app smoke test and all 6 tests pass.
 - Refined Sitting into a lower, legs-forward/spread pose using existing hip pivots; adjusted Sleeping to stay fully within the preview and verified Waking returns upright.
 - Captured native Sitting/Sleeping/Waking previews; QML remained `Ready` with no errors. App smoke test and all 6 tests pass.
 - Regenerated Balsam QML/mesh assets and verified the component loads as `Ready` with no QML errors during the walking/idle state switch.
@@ -28,7 +30,7 @@
 - Blender source: `assets/character/create_character.py`; generated runtime model: `assets/character/shubh_companion.glb`.
 - Rendering stack: Blender 5.3.1 exports GLB; `src/companion/ui/character_scene.qml` uses the Balsam-generated QML/mesh component by default. RuntimeLoader remains an alternate fallback toggled by `useBalsamComponent`.
 - `src/companion/character_view.py` creates the QQuickWidget and left-dragging the view moves its host window.
-- `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking states plus Neutral, Happy, Concerned, Curious expressions.
+- `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking states plus Neutral, Happy, Concerned, Curious, Sleepy expressions.
 - Balsam default path animates whole-model idle/body/sitting/sleeping/waking transforms and arm/leg pivots for Walking. RuntimeLoader fallback animates whole-model transforms only.
 - Talking changes the QML mouth mesh. Listening/Talking and other non-idle states show a cue badge.
 - The Blender script writes `data/character_preview.png` for local review; `data/` is gitignored and must not be committed.
@@ -38,12 +40,12 @@
 - Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
 - Continue native screenshot validation when changing 3D transforms; the old mouth overlay briefly obscured the model and is now corrected.
 - Walking has pivot-driven arm/leg motion. Sitting now spreads/angles the legs forward but remains an approximation; Sleeping/Waking use whole-model transforms.
-- Facial expressions currently adjust eyebrow angle/height for Happy/Concerned/Curious; Talking opens the mouth. Eyes remain static, and Listening has only the visual cue.
+- Facial expressions adjust brow angle/height and eye vertical scale for Happy/Concerned/Curious/Sleepy; Talking opens the mouth. Listening has only the visual cue.
 - Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
 ## Exact Next Task
 
-Continue Phase 3 only. Refine Sitting into a more convincing seated pose and add eye-expression shapes beyond brows. Keep Sleeping/Waking within the preview and preserve all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Refine Sitting into a more convincing seated pose and visually inspect/refine the new eye/brow expressions behind the sunglasses. Keep Sleeping/Waking within the preview and preserve all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
