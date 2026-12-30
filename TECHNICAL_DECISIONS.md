@@ -263,3 +263,13 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Limits:** "Hide companion" and the window close button keep the app running in the tray, so the wake word can bring it back. "Exit companion" quits the process, so voice detection stops until the app is started again.
 - **Verification:** 117/117 unit tests pass and `app.py` compiles. The hidden-to-visible wake flow was not tested with a live microphone in this session.
 - **Startup bug fix:** `_ResponseBridge` was missing the `listening_ended` signal, so constructing `ChatPanel` raised `AttributeError` on launch. Added `listening_ended = Signal()` and verified `ChatPanel` builds in an offscreen Qt check. App launched live: overlay started, Piper TTS loaded, wake-word mic stream open, fixed greeting shown.
+
+---
+
+## TD-023 — Alexa-Style Wake Word and Reliable Voice Commands (implemented)
+- **Date:** 2026-12-30
+- **Problem from logs:** wake word triggered, but wake loop kept its mic stream open while capture opened a second stream; most captures came back empty or garbled, so commands never reached automation or TTS. Typed messages also emitted the `listening` animation state.
+- **Fix (`voice_engine.py`):** one mic stream now handles wake detection and command capture (`_capture_from_queue` runs on the wake loop's queue). Push-to-talk also uses that stream when it is open. Capture has an 8 s timeout that also fires when no audio arrives. Added `COMMAND_MODEL = base.en` for command transcription (tiny stays for wake detection), command prompt + `beam_size=5` + VAD filter, repeated-phrase cleanup, and leading "Hey," filler stripping. Wake matching now requires a hey-like word before shubh-like name (Alexa style); a bare "shubh" does not trigger.
+- **Fix (`chat_panel.py`):** typed send, screen analysis, and web search no longer emit `listening`; only real mic wake/capture shows listening. Replies still emit `talking`.
+- **Fix (`automation.py`):** cleaner prefix stripping including "Hey," and "Let's"; YouTube aliases (`you tube`, `utube`, `u2`); "open up a YouTube" supported.
+- **Verification:** 117/117 unit tests pass. Mocked wake loop test confirmed one mic stream, wake → capture → transcript works. Simulated capture helper test passed. STT checked with synthetic audio. Two duplicate `main.py` process trees were found from earlier launches and stopped before relaunch; one instance is now running with base.en loaded and wake stream open. Real-mic verification with the user's voice is still pending.

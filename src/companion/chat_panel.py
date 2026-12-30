@@ -327,8 +327,9 @@ class ChatPanel(QWidget):
             return
         self._add_bubble(text, "user")
         self._set_ui_thinking(True)
-        # Signal character to show "listening" then "talking"
-        self.animation_state_changed.emit("listening")
+        # Typed messages must not show the mic-listening state; the character
+        # switches to "talking" when the reply arrives.
+        self.animation_state_changed.emit("idle")
 
         def _callback(response: str, error: str | None) -> None:
             # Called from background thread — hop to main thread via signal
@@ -389,7 +390,7 @@ class ChatPanel(QWidget):
             self._add_bubble("⚠ Screen awareness is not available.", "error")
             return
         self._set_ui_thinking(True)
-        self.animation_state_changed.emit("listening")
+        self.animation_state_changed.emit("idle")
         self._screen.analyse(
             question,
             callback=lambda text, err: self._bridge.screen_ready.emit(text, err or ""),
@@ -506,7 +507,7 @@ class ChatPanel(QWidget):
             return
         self._set_ui_thinking(True)
         self._status_label.setText("searching the internet…")
-        self.animation_state_changed.emit("listening")
+        self.animation_state_changed.emit("idle")
         self._researcher.research(
             self._clean_search_query(query),
             callback=lambda text, err: self._bridge.online_ready.emit(text, err or ""),

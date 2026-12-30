@@ -100,6 +100,10 @@ _APP_MAP: dict[str, list[str]] = {
 # Friendly website names → URLs ("open up my youtube")
 _SITE_MAP: dict[str, str] = {
     "youtube": "https://www.youtube.com",
+    "you tube": "https://www.youtube.com",
+    "u tube": "https://www.youtube.com",
+    "utube": "https://www.youtube.com",
+    "u2": "https://www.youtube.com",
     "yt": "https://www.youtube.com",
     "google": "https://www.google.com",
     "gmail": "https://mail.google.com",
@@ -612,9 +616,13 @@ class AutomationManager:
     def _clean_command(raw: str) -> str:
         """Strip polite fillers and wake-word leftovers from a command."""
         s = raw.strip()
+        # Strip leading fillers even when followed by punctuation: "Hey, ..."
         s = re.sub(
-            r"^(?:(?:hey|hi|ok|okay|yo)\s+)?(?:shubh[,\s]+)?(?:please\s+)?"
-            r"(?:can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+)?",
+            r"^(?:(?:hey|hi|ok|okay|yo|let'?s)\b[,\s:;!?\-]*|shubh(?:a|am)?\b[,\s:;!?\-]*|please\b[,\s]*)+",
+            "", s, flags=re.IGNORECASE,
+        )
+        s = re.sub(
+            r"^(?:can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+)",
             "", s, flags=re.IGNORECASE,
         )
         while True:
@@ -765,7 +773,7 @@ class AutomationManager:
 
             # "open up my youtube", "go to github", "visit google.com"
             m = re.match(
-                r"^(?:open|go\s+to|launch|visit)\s+(?:up\s+)?(?:my\s+)?(?:the\s+)?(.+)$",
+                r"^(?:open|go\s+to|launch|visit)\s+(?:up\s+)?(?:a\s+|my\s+)?(?:the\s+)?(.+)$",
                 raw, re.IGNORECASE,
             )
             if m:

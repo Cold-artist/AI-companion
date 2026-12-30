@@ -57,6 +57,12 @@ WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
 WAKE_WINDOW_SEC    = 4.0              # audio window fed to Whisper for detection
 WAKE_STRIDE_SEC    = 1.0             # how often the window slides
 WAKE_PROMPT        = "Hey Shubh."     # biases Whisper to spell the name
+COMMAND_MODEL      = "base.en"        # better English command accuracy than tiny
+COMMAND_PROMPT     = (
+    "Commands: open YouTube, open Chrome, open Notepad, open Calculator, "
+    "search Google, play on YouTube, volume up, volume down, mute, "
+    "take a screenshot, what time is it, what is the date."
+)
 
 # Post-wake recording
 RECORD_SECONDS          = 8      # max recording after wake word
@@ -127,29 +133,64 @@ def _wake_match_index(tokens: list[str]) -> int | None:
 
 
 def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
-    """Return True if transcript contains the wake phrase (fuzzy, lowercase)."""
+    """Return True if transcript contains a hey-like word + name (like Alexa).
+
+    A bare "shubh" is not enough: the wake phrase needs a leading call word
+    so normal speech that mentions the name does not start listening.
+    """
     t = transcript.lower().strip()
-    if phrase in t:
+    if not t:
+        return False
+    words = re.findall(r"[a-z']+", t)
+    # Alexa-style: a hey-like token immediately before a shubh-like token
+    for i in range(len(words) - 1):
+        if words[i] in _HEY_TOKENS and _wake_token(words[i + 1], require_hey=True):
+            return True
+    # Exact configured phrase or explicit alternatives (they already include "hey")
+    if phrase and phrase in t:
         return True
     for alt in alts:
-        if alt in t:
+        if alt and alt in t:
             return True
-    words = re.findall(r"[a-z']+", t)
-    if _wake_match_index(words) is not None:
-        # Require a hello-like word nearby, unless the name is spelled cleanly
-        idx = _wake_match_index(words)
-        assert idx is not None
-        if words[idx] in _WAKE_WORDS:
-            return True
-        if idx > 0 and words[idx - 1] in _HEY_TOKENS:
-            return True
+    # Fuzzy two-word window fallback for small transcription slips
     target_words = phrase.split()
-    if len(words) >= len(target_words):
-        for i in range(len(words) - len(target_words) + 1):
-            window = " ".join(words[i : i + len(target_words)])
+    if len(target_words) == 2 and len(words) >= 2:
+        for i in range(len(words) - 1):
+            window = " ".join(words[i : i + 2])
             if _edit_distance(window, phrase) <= 2:
                 return True
     return False
+
+
+def _dedupe_repeats(transcript: str) -> str:
+    """Collapse repeated phrases Whisper sometimes outputs on noisy audio."""
+    if not transcript:
+        return ""
+    parts = [p.strip() for p in re.split(r"(?<=[.!?,;])\s+|,\s*", transcript) if p.strip()]
+    out: list[str] = []
+    for part in parts:
+        key = re.sub(r"[^a-z0-9 ]", "", part.lower()).strip()
+        if out:
+            prev_key = re.sub(r"[^a-z0-9 ]", "", out[-1].lower()).strip()
+            if key and key == prev_key:
+                continue
+            # Drop a part that is only a small tail-repeat of the previous one
+            if key and prev_key.endswith(key) and len(key) >= 4:
+                continue
+        out.append(part)
+    return " ".join(out)
+
+
+def _strip_hey_prefix(transcript: str) -> str:
+    """Remove leading call-word fillers like "Hey," from a command."""
+    if not transcript:
+        return ""
+    s = transcript.strip()
+    s = re.sub(
+        r"^(?:(?:hey|hi|ok|okay|yo)\b[,\s:;!?\-]*|shubh\b[,\s:;!?\-]*|please\b[,\s]*)+",
+        "", s, flags=re.IGNORECASE,
+    )
+    return s.strip()
 
 
 def strip_wake_phrase(transcript: str, phrase: str = WAKE_PHRASE,
@@ -219,6 +260,7 @@ class VoiceEngine:
         self._running = False
 
         self._whisper  = None
+        self._command_whisper = None
         self._piper    = None
         self._stt_ready = False
         self._tts_ready = False
@@ -244,6 +286,9 @@ class VoiceEngine:
         self._tts_thread: threading.Thread | None = None
         self._listening = False
         self._speaking  = False
+        self._ptt_requested = False
+        self._ptt_wait_for_speech = False
+        self._ww_stream_active = False
         self._noise_floor = 0.012   # normalized RMS of room noise
         # After speech / wake handling, ignore audio until this timestamp so
         # TTS echo and leftover chunks cannot re-trigger the assistant.
@@ -302,8 +347,22 @@ class VoiceEngine:
                 )
                 logger.info("Whisper '%s' loaded (CPU/int8).", WHISPER_MODEL_SIZE)
             self._whisper = model
+            self._command_whisper = model
+            # A small English model gives more reliable command transcripts.
+            # If it is not cached, download it once; wake detection stays tiny.
+            try:
+                cmd_model = WhisperModel(
+                    COMMAND_MODEL, device="cpu", compute_type="int8"
+                )
+                self._command_whisper = cmd_model
+                logger.info("Whisper '%s' loaded (CPU/int8) for commands.", COMMAND_MODEL)
+            except Exception as exc:
+                logger.warning(
+                    "Command model '%s' unavailable (%s) — using '%s'.",
+                    COMMAND_MODEL, exc, WHISPER_MODEL_SIZE,
+                )
             self._stt_ready = True
-            self._ww_ready  = True   # same model drives wake detection
+            self._ww_ready  = True   # tiny model drives wake detection
         except Exception as exc:
             logger.error("Failed to load Whisper: %s", exc)
             self._emit_error(f"Speech recognition failed to load: {exc}")
@@ -351,7 +410,12 @@ class VoiceEngine:
         self._running = False
 
     def _ww_loop(self) -> None:
-        """Continuously record rolling windows and check for the wake phrase."""
+        """Continuously record rolling windows and check for the wake phrase.
+
+        One mic stream stays open for both wake detection and command capture.
+        Opening a second stream while the first is active caused the capture
+        to receive empty audio on Windows.
+        """
         # Wait until Whisper is loaded (up to 60 s)
         deadline = time.time() + 60
         while not self._stt_ready and time.time() < deadline:
@@ -381,7 +445,9 @@ class VoiceEngine:
                 blocksize=chunk_size,
                 callback=_cb,
             ):
+                self._ww_stream_active = True
                 logger.info("Wake-word mic stream open. Listening for %r…", self._wake_phrase)
+
                 def _drain() -> None:
                     while True:
                         try:
@@ -390,6 +456,23 @@ class VoiceEngine:
                             break
 
                 while self._running:
+                    # Push-to-talk from the chat panel mic button
+                    if (
+                        self._ptt_requested
+                        and not self._listening
+                        and not self._speaking
+                        and time.time() >= self._resume_after
+                    ):
+                        self._ptt_requested = False
+                        _drain()
+                        ring.clear()
+                        ring_len = 0
+                        since_eval = 0
+                        self._listening = True
+                        self._capture_from_queue(audio_q, self._ptt_wait_for_speech)
+                        self._resume_after = max(self._resume_after, time.time() + 0.6)
+                        continue
+
                     # Skip while actively listening (full capture), speaking,
                     # or during the short post-speech cooldown. Drain every
                     # queued chunk so old audio (including TTS echo) is never
@@ -460,11 +543,9 @@ class VoiceEngine:
                         command = strip_wake_phrase(
                             transcript, self._wake_phrase, self._wake_alts
                         )
+                        command = _strip_hey_prefix(command)
                         logger.info("Wake phrase %r detected! Remainder: %r",
                                     self._wake_phrase, command)
-                        # Drop everything already recorded so this phrase and
-                        # command are handled only once.
-                        _drain()
                         ring.clear()
                         ring_len = 0
                         since_eval = 0
@@ -473,27 +554,41 @@ class VoiceEngine:
                             self.on_wake_word()
                         if len(command.split()) >= 1:
                             # One-breath command: "hey shubh open youtube"
+                            _drain()
                             if self.on_transcript:
                                 self.on_transcript(command)
-                            time.sleep(0.3)
+                            time.sleep(0.4)
                         else:
-                            # Wake word only: capture the next sentence
-                            self.start_listening(wait_for_speech=True)
-                            while self._listening and self._running:
-                                time.sleep(0.1)
-                            time.sleep(0.3)
+                            # Wake word only: capture the next sentence on the
+                            # same open stream. Keep queued chunks because they
+                            # may already hold the start of the command.
+                            self._listening = True
+                            self._capture_from_queue(audio_q, wait_for_speech=True)
+                            self._resume_after = max(
+                                self._resume_after, time.time() + 0.8
+                            )
 
         except Exception as exc:
             logger.error("Wake-word detection error: %s", exc)
             self._emit_error(f"Wake-word detection failed: {exc}")
+        finally:
+            self._ww_stream_active = False
 
     # ------------------------------------------------------------------
     # STT — push-to-talk / post-wake-word recording
     # ------------------------------------------------------------------
 
     def start_listening(self, wait_for_speech: bool = False) -> None:
-        """Open mic, record until silence, run Whisper STT. Non-blocking."""
+        """Open mic, record until silence, run Whisper STT. Non-blocking.
+
+        If the wake-word stream is already open, the wake loop performs the
+        capture on that same stream (no second mic stream).
+        """
         if self._listening:
+            return
+        if self._ww_stream_active:
+            self._ptt_wait_for_speech = wait_for_speech
+            self._ptt_requested = True
             return
         self._listening = True   # set before thread start to avoid races
         threading.Thread(
@@ -503,66 +598,67 @@ class VoiceEngine:
             name="voice-record",
         ).start()
 
-    def _record_and_transcribe(self, wait_for_speech: bool = False) -> None:
+    def _capture_from_queue(
+        self,
+        audio_q: queue.Queue,
+        wait_for_speech: bool = False,
+    ) -> None:
+        """Capture a spoken command from an already-open mic stream queue.
+
+        Caller must set ``self._listening = True`` before calling.
+        """
         if self.on_listening_start:
             self.on_listening_start()
 
         try:
-            import sounddevice as sd
-
             if not self._stt_ready or self._whisper is None:
                 self._emit_error("Speech recognition is still loading, please wait.")
                 return
 
-            logger.info("Full capture started…")
+            logger.info("Full capture started (wait_for_speech=%s)…", wait_for_speech)
             frames: list[np.ndarray] = []
             silence_since: float | None = None
             speech_seen = not wait_for_speech
             start_time = time.time()
+            max_rms = 0.0
 
-            chunk_size = int(SAMPLE_RATE * 0.1)
-            audio_q: queue.Queue = queue.Queue()
-            # Adaptive threshold: noise floor can be much higher than 300 RMS
+            # Adaptive threshold based on the measured room noise floor
             silence_rms = max(
-                SILENCE_THRESHOLD_RMS, self._noise_floor * 32768.0 * 2.0
+                SILENCE_THRESHOLD_RMS,
+                min(self._noise_floor * 32768.0 * 1.6, 1800.0),
             )
 
-            def _cb(indata, frames_count, time_info, status):
-                audio_q.put(indata.copy())
+            while self._running:
+                try:
+                    chunk = audio_q.get(timeout=0.2)
+                except queue.Empty:
+                    if time.time() - start_time >= RECORD_SECONDS:
+                        break
+                    continue
 
-            with sd.InputStream(
-                samplerate=SAMPLE_RATE,
-                channels=CHANNELS,
-                dtype=DTYPE,
-                blocksize=chunk_size,
-                callback=_cb,
-            ):
-                while self._running:
-                    try:
-                        chunk = audio_q.get(timeout=0.3)
-                    except queue.Empty:
-                        continue
+                frames.append(chunk)
+                elapsed = time.time() - start_time
+                rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
+                if rms > max_rms:
+                    max_rms = rms
 
-                    frames.append(chunk)
-                    elapsed = time.time() - start_time
-                    rms = float(
-                        np.sqrt(np.mean(chunk.astype(np.float32) ** 2))
-                    )
-
-                    if rms >= silence_rms:
-                        speech_seen = True
-                        silence_since = None
-                    elif speech_seen:
-                        if silence_since is None:
-                            silence_since = time.time()
-                        elif time.time() - silence_since >= SILENCE_DURATION:
-                            break
-
-                    if elapsed >= RECORD_SECONDS:
+                if rms >= silence_rms:
+                    speech_seen = True
+                    silence_since = None
+                elif speech_seen:
+                    if silence_since is None:
+                        silence_since = time.time()
+                    elif time.time() - silence_since >= SILENCE_DURATION:
                         break
 
+                if elapsed >= RECORD_SECONDS:
+                    break
+
             if not frames or not speech_seen:
-                logger.info("No speech captured.")
+                logger.info(
+                    "No speech captured (peak RMS %.0f, threshold %.0f).",
+                    max_rms, silence_rms,
+                )
                 return
 
             audio = (
@@ -571,20 +667,25 @@ class VoiceEngine:
                 .astype(np.float32) / 32768.0
             )
             logger.info(
-                "Captured %.1f s of audio; running STT…", len(audio) / SAMPLE_RATE
+                "Captured %.1f s of audio (peak RMS %.0f); running STT…",
+                len(audio) / SAMPLE_RATE, max_rms,
             )
 
-            segments, _ = self._whisper.transcribe(
+            cmd_model = self._command_whisper or self._whisper
+            segments, _ = cmd_model.transcribe(
                 audio,
                 language="en",
-                beam_size=3,
-                vad_filter=False,
+                beam_size=5,
+                vad_filter=True,
+                initial_prompt=COMMAND_PROMPT,
                 condition_on_previous_text=False,
             )
             transcript = " ".join(s.text for s in segments).strip()
+            transcript = _dedupe_repeats(transcript)
             transcript = strip_wake_phrase(
                 transcript, self._wake_phrase, self._wake_alts
             )
+            transcript = _strip_hey_prefix(transcript)
             logger.info("Transcript: %r", transcript)
 
             if transcript and self.on_transcript:
@@ -600,6 +701,36 @@ class VoiceEngine:
             self._resume_after = max(self._resume_after, time.time() + 0.5)
             if self.on_listening_end:
                 self.on_listening_end()
+
+    def _record_and_transcribe(self, wait_for_speech: bool = False) -> None:
+        """Fallback capture with its own stream (used before wake loop starts)."""
+        started = False
+        try:
+            import sounddevice as sd
+
+            chunk_size = int(SAMPLE_RATE * 0.1)
+            audio_q: queue.Queue = queue.Queue()
+
+            def _cb(indata, frames_count, time_info, status):
+                audio_q.put(indata.copy())
+
+            with sd.InputStream(
+                samplerate=SAMPLE_RATE,
+                channels=CHANNELS,
+                dtype=DTYPE,
+                blocksize=chunk_size,
+                callback=_cb,
+            ):
+                started = True
+                self._capture_from_queue(audio_q, wait_for_speech)
+        except Exception as exc:
+            logger.error("Recording/STT error: %s", exc)
+            self._emit_error(f"Speech recognition error: {exc}")
+        finally:
+            if not started:
+                self._listening = False
+                if self.on_listening_end:
+                    self.on_listening_end()
 
     # ------------------------------------------------------------------
     # TTS

@@ -313,3 +313,15 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - 117/117 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-022). Committed and pushed to `origin/main`.
 - Noted limit: "Exit companion" quits the app, so wake detection is off after a full exit; "Hide companion" keeps the app listening in the tray.
 - Fix: added the missing `listening_ended` signal on `_ResponseBridge` after a live launch crashed in `ChatPanel.__init__`. Relaunched successfully; 117/117 tests pass.
+
+---
+
+## Entry 43 — 2026-12-30 (Voice commands were not working; typed text looked like listening)
+
+**User Prompt (verbatim):** `cmmon man its not working as it should do also its not listening to my voice i noticed when i mm writing something in u its starting automatically not by the voice  1 . ( make it start like alexa when we say hey alexa it started same i need with it but with shubh name ) 2. ( it still not working on my voice commands normally and doing nothing not opening nothing its just like dumb comapnion walking on screen with nothing not even talking back normally just being targetted whwn i type something in u`
+
+**Action:**
+- Voice engine: unified wake detection and command capture on one mic stream (second stream caused empty transcripts); require "hey" + name; added base.en command model, command prompt, VAD, repeat cleanup, filler stripping; fixed capture timeout when audio stalls.
+- Chat panel: typed messages no longer show the listening state/aura.
+- Automation: strip "Hey," / "Let's" prefixes; YouTube aliases; "open up a YouTube".
+- Restarted app (one instance), 117/117 tests pass, fake wake-loop check passed. Updated TECHNICAL_DECISIONS.md (TD-023).

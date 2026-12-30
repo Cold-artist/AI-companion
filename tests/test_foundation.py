@@ -345,19 +345,22 @@ class TestPhase6VoiceEngine(unittest.TestCase):
             "a shove open up my YouTube.",
             "Hey, Shubler time is it.",
             "Hey Shub! open youtube",
-            "Shubh open notepad",
         ):
             self.assertTrue(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
             )
         self.assertFalse(_phrase_detected("Shut up and listen", WAKE_PHRASE, WAKE_PHRASE_ALT))
         self.assertFalse(_phrase_detected("show me the news", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        # Alexa-style: the name alone must not trigger listening.
+        self.assertFalse(_phrase_detected("Shubh open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertFalse(_phrase_detected("ask shubh about it", WAKE_PHRASE, WAKE_PHRASE_ALT))
 
     def test_strip_wake_phrase(self) -> None:
-        from companion.modules.voice_engine import strip_wake_phrase
+        from companion.modules.voice_engine import strip_wake_phrase, _strip_hey_prefix
         self.assertEqual(strip_wake_phrase("Hey Shubh open up my YouTube."), "open up my YouTube.")
         self.assertEqual(strip_wake_phrase("Hey, shove! find jobs for me"), "find jobs for me")
         self.assertEqual(strip_wake_phrase("open notepad"), "open notepad")
+        self.assertEqual(_strip_hey_prefix("Hey, open up the YouTube."), "open up the YouTube.")
 
     def test_edit_distance(self) -> None:
         from companion.modules.voice_engine import _edit_distance
@@ -962,7 +965,8 @@ class TestPhase11Automation(unittest.TestCase):
         _auto.webbrowser.open = lambda u: opened.append(u) or True
         try:
             a = AutomationManager()
-            for cmd in ("open up my youtube", "Open up my youtube.", "go to linkedin"):
+            for cmd in ("open up my youtube", "Open up my youtube.", "go to linkedin",
+                        "Hey, open up the YouTube."):
                 handled, reply = a.execute(cmd)
                 self.assertTrue(handled, cmd)
                 self.assertIn("Opened", reply)
@@ -971,6 +975,7 @@ class TestPhase11Automation(unittest.TestCase):
         self.assertEqual(opened[0], "https://www.youtube.com")
         self.assertEqual(opened[1], "https://www.youtube.com")
         self.assertEqual(opened[2], "https://www.linkedin.com")
+        self.assertEqual(opened[3], "https://www.youtube.com")
 
     def test_execute_search_files_with_config_roots(self) -> None:
         import tempfile, json
