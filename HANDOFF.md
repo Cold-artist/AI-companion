@@ -6,80 +6,64 @@
 - Phase 2 — Character Integration: **complete**.
 - Phase 3 — Character Animations: **complete**.
 - Phase 4 — Desktop Integration: **complete**.
-- Phase 5 — Local AI: **complete**. Ollama + qwen2.5:3b confirmed working.
-- Phase 6 — Voice System: **complete**. Wake phrase changed to "hey shubh" (Whisper-based, no training needed). STT + TTS wired.
-- Phase 7 — Memory System: **complete**. SQLite persistent memory, conversation history, pinned facts injected into AI prompts. Awaiting user approval before Phase 8.
+- Phase 5 — Local AI: **complete**.
+- Phase 6 — Voice System: **complete**. Wake phrase: "hey shubh" (Whisper-based).
+- Phase 7 — Memory System: **complete**. SQLite persistent memory + context injection.
+- Phase 8 — Application Awareness: **complete**. Foreground app detection, 13 categories, AI context injection, character state reactions. Awaiting user approval before Phase 9.
 
 ## Last Completed Task
 
-**Phase 7 — Memory System + "hey shubh" wake word.**
+**Phase 8 — Application Awareness** (`src/companion/modules/app_awareness.py`)
 
-### "hey shubh" wake word (Phase 6 update)
-- Dropped openwakeword (only had 6 pre-trained phrases, "hey shubh" not among them).
-- Replaced with Whisper-based rolling-window detector: captures 2-second audio windows every 1 second, runs faster-whisper tiny, checks transcript for "hey shubh".
-- Fuzzy matching via Levenshtein distance (tolerance 2) handles: "hey shub", "hey shuba", "hey sub".
-- Phrase is config-driven: `voice.wake_phrase` in `config/default_config.json`.
-- Same Whisper instance reused for both wake detection and full STT — no extra VRAM cost.
-
-### Phase 7 — Memory System (`src/companion/modules/memory_engine.py`)
-- **SQLite WAL-mode database** at `data/memory.db` (gitignored, never committed).
-- **Two tables:**
-  - `conversations` — per-session message log (role, content, timestamp, session_id)
-  - `memory_items` — named facts with categories: `personal | project | task | preference | general`
-- **Thread-safe:** single connection with `check_same_thread=False` + `threading.Lock`.
-- **Context injection:** `get_context_for_prompt()` builds a formatted string of pinned facts + recent history, prepended to the AI system prompt every inference call.
-- **Full CRUD:** `set_memory`, `get_memory`, `list_memory`, `delete_memory`, `clear_memory`, `pin_memory`.
-- **Conversation management:** `add_message`, `get_conversation`, `clear_conversation`, `clear_all_conversations`, `get_all_sessions`.
-- **AiBrain wired:** accepts `memory=` parameter; injects context and persists every exchange.
-- **App wiring:** `MemoryEngine.start()` before `AiBrain.start()`; clean `stop()` via `app.aboutToQuit`.
+- Polls the foreground window every 2 seconds (configurable via `app_awareness.poll_interval_sec`).
+- Uses `win32gui.GetForegroundWindow()` → `psutil.Process(pid).name()` to identify the active process.
+- Classifies it into one of 13 categories: `code_editor | browser | document | spreadsheet | pdf | terminal | file_manager | media | game | communication | settings | idle | other`.
+- Covers 50+ common process names (VS Code, Chrome, Edge, Firefox, Brave, Excel, Word, Windows Terminal, Discord, Slack, Teams, VLC, Spotify, Steam, Explorer, etc.).
+- Fires `on_app_changed(info)` callback when the foreground process changes.
+- `get_context()` returns a 1–2 sentence string injected into every AI prompt.
+- Character reacts: sitting for media/game; idle for coding/documents.
+- `AiBrain.set_app_context()` stores the hint; it's appended to the system prompt on the next inference call.
 
 ## Validation
 
 ```
-Ran 43 tests in 2.144s — OK  (no warnings)
+Ran 51 tests in 2.751s — OK
 ```
 
-New Phase 7 tests (all pass):
-- `test_start_creates_db`, `test_add_and_get_message`, `test_clear_conversation`
-- `test_set_and_get_memory`, `test_upsert_memory`, `test_delete_memory`
-- `test_list_pinned_only`, `test_context_for_prompt_includes_pinned`
-- `test_all_sessions`, `test_clear_all_memory`
+New Phase 8 tests (all pass):
+- `test_imports_cleanly`, `test_classify_known_processes`, `test_classify_unknown_returns_other`
+- `test_classify_empty_returns_idle`, `test_get_context_returns_string`
+- `test_get_info_has_required_keys`, `test_on_app_changed_fires`
+- `test_set_app_context_updates_brain`
 
 ## Current Implementation
 
 | File | Purpose |
 |---|---|
+| `src/companion/modules/app_awareness.py` | Foreground app detection + categorisation |
 | `src/companion/modules/memory_engine.py` | SQLite memory store |
-| `src/companion/modules/ai_brain.py` | Ollama inference + memory context injection |
+| `src/companion/modules/ai_brain.py` | Ollama inference + memory + app context |
 | `src/companion/modules/voice_engine.py` | "hey shubh" wake word, STT, TTS |
-| `src/companion/chat_panel.py` | Chat UI with mic button + TTS toggle |
-| `src/companion/app.py` | Overlay, tray, Phase 4–7 wiring |
-| `src/companion/ui/character_scene.qml` | 3D scene + all Phase 3 animations |
+| `src/companion/chat_panel.py` | Chat UI |
+| `src/companion/app.py` | Overlay, tray, Phase 4–8 wiring |
 | `config/default_config.json` | ai.* + voice.* sections |
-| `requirements.txt` | All Phase 1–6 packages |
-| `tests/test_foundation.py` | 43 tests |
+| `requirements.txt` | All Phase 1–8 packages |
+| `tests/test_foundation.py` | 51 tests |
 
-## Known Limitations
+## Next Task — Phase 9: Screen Awareness
 
-- Phase 3 model is low-poly procedural.
-- Balsam component has a known visual-scale/geometry defect (TD-008).
-- No memory management UI yet (view/edit/delete via UI is a Phase 7 completion item or Phase 12).
-- Piper TTS voice model downloads on first TTS use (~65 MB to `data/piper_models/`).
+Phase 8 complete. Awaiting user approval before Phase 9.
 
-## Next Task — Phase 8: Application Awareness
+**Phase 9 objectives (PRD §16, Phase 9):**
+- Capture the screen on demand (manual trigger from context menu).
+- Integrate a local vision model to understand screen content.
+- Implement periodic analysis (configurable frequency, default: off).
+- Add privacy controls: pause monitoring, exclude private apps.
 
-Phase 7 complete. Awaiting user approval before Phase 8.
+**Key pre-work for Phase 9:** Check whether a local vision model (e.g. `llava` via Ollama) fits in the available VRAM alongside `qwen2.5:3b`. If not, unload/reload strategy needed.
 
-**Phase 8 objectives (PRD §16, Phase 8):**
-- Detect which application is currently active/focused on Windows.
-- Identify common app categories (browser, code editor, PDF reader, etc.).
-- React to application changes: set appropriate character behaviour/state.
-- Inject app context into AI prompts so the companion gives contextual suggestions.
+## Dependencies
 
-## Dependencies and Environment
-
-- Python `.venv`: Python 3.14.0, PySide6 6.12.1, faster-whisper 1.2.1, sounddevice 0.5.6, piper-tts 1.9.3, openwakeword 0.6.0 (kept for future use), requests 2.34.2.
-- Ollama running: `qwen2.5:3b` model confirmed working.
-- Blender 5.3.1 installed.
+- Python `.venv`: PySide6 6.12.1, faster-whisper 1.2.1, sounddevice 0.5.6, piper-tts 1.9.3, openwakeword 0.6.0, requests 2.34.2, **psutil 7.2.2**, **pywin32 312**.
+- Ollama running: `qwen2.5:3b` confirmed working.
 - Remote: `https://github.com/Cold-artist/AI-companion.git`, branch `main`.
-- Last commit: `c7618d9`.

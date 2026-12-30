@@ -147,6 +147,8 @@ class AiBrain:
         self._lock = threading.Lock()
         self._running = False
         self.status: str = "idle"
+        self._app_hint:     str = ""
+        self._app_category: str = ""
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -254,6 +256,9 @@ class AiBrain:
                 )
                 if mem_ctx.strip():
                     system_content = SYSTEM_PROMPT + "\n\n" + mem_ctx
+            # Inject active-app context hint
+            if self._app_hint:
+                system_content += f"\n\nCurrent user activity: {self._app_hint}"
 
             messages = [{"role": "system", "content": system_content}] + list(self._context)
 
@@ -314,6 +319,12 @@ class AiBrain:
         with self._lock:
             self._context.clear()
         logger.info("Conversation context cleared.")
+
+    def set_app_context(self, hint: str, category: str) -> None:
+        """Update the active-app context hint injected into the next prompt."""
+        with self._lock:
+            self._app_hint     = hint
+            self._app_category = category
 
     @property
     def model_name(self) -> str:

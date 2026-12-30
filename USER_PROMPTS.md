@@ -297,7 +297,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 ---
 
-## Entry 31 — 2026-12-30 (Change wake word to "hey shubh" + Phase 7)
+## Entry 32 — 2026-12-30 (Phase 8)
+
+**User Prompt (verbatim):**
+> move to next ahse as per prd
+
+**Requirement:** Start and complete Phase 8 — Application Awareness.
+**Action:** Built `app_awareness.py` (pywin32 + psutil foreground window detection, 13 app categories, context injection into AI prompts). 51/51 tests pass. Committed and pushed.
 
 **User Prompt (verbatim):**
 > aye it should come from hey shubh is it possible to put this insted jarvis and go for next phase

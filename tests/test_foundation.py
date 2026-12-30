@@ -473,5 +473,77 @@ class TestPhase7MemoryEngine(unittest.TestCase):
         engine.stop()
 
 
+class TestPhase8AppAwareness(unittest.TestCase):
+    """Unit tests for Application Awareness module."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.app_awareness import AppAwareness, _classify, _get_foreground_info
+        self.assertTrue(callable(AppAwareness))
+        self.assertTrue(callable(_classify))
+        self.assertTrue(callable(_get_foreground_info))
+
+    def test_classify_known_processes(self) -> None:
+        from companion.modules.app_awareness import _classify
+        self.assertEqual(_classify("code"),           "code_editor")
+        self.assertEqual(_classify("msedge"),         "browser")
+        self.assertEqual(_classify("chrome"),         "browser")
+        self.assertEqual(_classify("brave"),          "browser")
+        self.assertEqual(_classify("excel"),          "spreadsheet")
+        self.assertEqual(_classify("winword"),        "document")
+        self.assertEqual(_classify("windowsterminal"),"terminal")
+        self.assertEqual(_classify("discord"),        "communication")
+        self.assertEqual(_classify("vlc"),            "media")
+        self.assertEqual(_classify("acrord32"),       "pdf")
+        self.assertEqual(_classify("explorer"),       "file_manager")
+
+    def test_classify_unknown_returns_other(self) -> None:
+        from companion.modules.app_awareness import _classify
+        self.assertEqual(_classify("somethingrandом123"), "other")
+
+    def test_classify_empty_returns_idle(self) -> None:
+        from companion.modules.app_awareness import _classify
+        self.assertEqual(_classify(""), "idle")
+
+    def test_get_context_returns_string(self) -> None:
+        from companion.modules.app_awareness import AppAwareness
+        a = AppAwareness()
+        ctx = a.get_context()
+        self.assertIsInstance(ctx, str)
+
+    def test_get_info_has_required_keys(self) -> None:
+        from companion.modules.app_awareness import AppAwareness
+        a = AppAwareness()
+        info = a.get_info()
+        for key in ("process", "title", "category", "label", "hint"):
+            self.assertIn(key, info)
+
+    def test_on_app_changed_fires(self) -> None:
+        """on_app_changed must be called when the foreground process changes."""
+        import time
+        from companion.modules.app_awareness import AppAwareness, _get_foreground_info
+
+        events: list[dict] = []
+        a = AppAwareness()
+        # Force initial process to empty so first poll always fires a change
+        a._current_process = "__force_different__"
+        a.on_app_changed = lambda info: events.append(info)
+        a._poll_interval = 0.1
+        a.start()
+        deadline = time.time() + 3
+        while not events and time.time() < deadline:
+            time.sleep(0.05)
+        a.stop()
+        self.assertTrue(events, "on_app_changed was never called")
+        self.assertIn("category", events[0])
+
+    def test_set_app_context_updates_brain(self) -> None:
+        from companion.modules.ai_brain import AiBrain
+        brain = AiBrain()
+        brain.set_app_context("The user is coding.", "code_editor")
+        with brain._lock:
+            self.assertEqual(brain._app_hint, "The user is coding.")
+            self.assertEqual(brain._app_category, "code_editor")
+
+
 if __name__ == "__main__":
     unittest.main()

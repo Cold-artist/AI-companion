@@ -15,6 +15,11 @@ sounddevice>=0.4.0,<1.0.0
 # en_US-ryan-medium voice is ~65 MB, downloaded on first use to data/piper_models/.
 piper-tts>=1.9.0,<2.0.0
 
-# Wake-word detection: openwakeword runs ONNX wake-word models locally.
-# Uses built-in "hey_jarvis" model — no training or separate download needed.
+# Wake-word detection kept for future custom-model use.
 openwakeword>=0.6.0,<1.0.0
+
+# Phase 8 — Application Awareness (zero-budget, MIT/PSF licensed)
+# psutil: cross-platform process info (PID → process name).
+psutil>=5.9,<8.0
+# pywin32: Windows API bindings (GetForegroundWindow, GetWindowThreadProcessId).
+pywin32>=306

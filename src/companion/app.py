@@ -19,6 +19,7 @@ from companion.character_view import MODEL_PATH, create_character_view
 from companion.config import ConfigManager, PROJECT_ROOT
 from companion.errors import install_exception_hook
 from companion.modules.ai_brain import AiBrain
+from companion.modules.app_awareness import AppAwareness
 
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
@@ -425,6 +426,27 @@ def run_gui(
         brain = AiBrain(config, memory=memory)
         brain.start()
 
+        # Phase 8 — Application Awareness
+        awareness = AppAwareness(config)
+
+        def _on_app_changed(info: dict) -> None:
+            """Notify brain of active app; optionally change character state."""
+            brain.set_app_context(info.get("hint", ""), info.get("category", ""))
+            # Adjust character state based on what the user is doing
+            cat = info.get("category", "")
+            root = window.character_view.rootObject()
+            if root is None:
+                return
+            if cat == "media":
+                root.setProperty("animationState", "sitting")
+            elif cat == "game":
+                root.setProperty("animationState", "sitting")
+            elif cat in ("code_editor", "document", "spreadsheet", "terminal"):
+                root.setProperty("animationState", "idle")
+
+        awareness.on_app_changed = _on_app_changed
+        awareness.start()
+
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
@@ -432,6 +454,7 @@ def run_gui(
         # Clean shutdown for memory + voice
         def _on_about_to_quit() -> None:
             voice.stop()
+            awareness.stop()
             memory.stop()
             brain.stop()
         app.aboutToQuit.connect(_on_about_to_quit)
