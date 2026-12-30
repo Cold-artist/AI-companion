@@ -6,93 +6,98 @@
 - Phase 2 — Character Integration: **complete**.
 - Phase 3 — Character Animations: **complete**.
 - Phase 4 — Desktop Integration: **complete**.
-- Phase 5 — Local AI: **complete**. AI brain + chat panel implemented and tested. Awaiting user approval before Phase 6.
+- Phase 5 — Local AI: **complete**. Ollama installed, `qwen2.5:3b` pulled and confirmed working. AI brain live-tested end-to-end.
+- Phase 6 — Voice System: **complete**. Wake-word (openwakeword), STT (faster-whisper tiny), TTS (piper-tts ryan-medium) all installed and wired. Awaiting user approval before Phase 7.
 
 ## Last Completed Task
 
-Implemented Phase 5 — Local AI:
+**Ollama install + model selection + Phase 6 Voice System.**
 
-1. **`src/companion/modules/ai_brain.py`** — `AiBrain` class:
-   - Detects Ollama on `http://127.0.0.1:11434` at startup (background thread).
-   - Auto-selects the best available local model from a priority list.
-   - Maintains multi-turn conversation context (capped at 20 messages).
-   - Runs inference in a daemon background thread — Qt UI never blocks.
-   - Degrades gracefully when Ollama is offline: returns a clear error message.
+### Ollama & Model
+- Ollama installed to `C:\Users\shubh\AppData\Local\Programs\Ollama\ollama.exe`.
+- Model pulled: `qwen2.5:3b` (1.9 GB, runs fully on RTX 3050 GPU, ~2 GB VRAM).
+- Chosen as the permanent default because it fits entirely in GPU VRAM, responds in <2 s on the hardware, and never hits context limits for everyday assistant tasks.
+- End-to-end test confirmed: `AiBrain` → `qwen2.5:3b` → response in one shot.
 
-2. **`src/companion/chat_panel.py`** — `ChatPanel` widget:
-   - Standalone `QWidget` chat window (separate from the transparent overlay).
-   - Colour-coded message bubbles (blue = user, dark = assistant, red = error).
-   - `_ResponseBridge` QObject+Signal ensures thread-safe UI updates.
-   - Shows model status, thinking indicator, and clear conversation button.
-   - Emits `animation_state_changed` signal to drive character state.
-   - Closes to hide (session history preserved until app exits).
+### Voice System (`src/companion/modules/voice_engine.py`)
+- **Wake-word:** openwakeword with built-in `hey_jarvis` model (no training, no download).
+  Runs in a background thread on the mic stream; triggers `start_listening()` automatically.
+- **STT:** faster-whisper `tiny` model, CUDA/int8 (RTX 3050 — ~200 MB VRAM).
+  Falls back to CPU/int8 if CUDA unavailable. VAD filter removes silence automatically.
+- **TTS:** piper-tts `en_US-ryan-medium` voice. Renders to in-memory PCM via `io.BytesIO`, plays via `sounddevice` — no temp file needed. Model auto-downloaded to `data/piper_models/` on first use.
+- All three subsystems run in daemon threads; none block the Qt event loop.
+- Each subsystem fails independently — a TTS load failure does not break STT.
 
-3. **`src/companion/app.py`** — wired:
-   - `AiBrain` started on app launch; `ChatPanel` created and connected.
-   - Right-click context menu and tray now have "Open chat" at the top.
-   - Character switches to `listening` when user sends a message, `talking` when response arrives.
+### Chat Panel updates (`src/companion/chat_panel.py`)
+- Accepts an optional `VoiceEngine` parameter.
+- 🎤 mic button (push-to-talk): calls `voice.start_listening()`.
+- 🔊 TTS toggle: enables/disables speaking AI responses aloud.
+- Voice callbacks wired via `_ResponseBridge` signals (thread-safe).
+- Character animation: `idle → listening → talking → idle` driven by voice events.
+
+### App wiring (`src/companion/app.py`)
+- `VoiceEngine` started alongside `AiBrain`.
+- Wake-word detection starts 5 s after app launch (gives models time to load).
+- `voice.stop()` called on app quit.
 
 ## Validation
 
 ```
-Ran 19 tests in 5.939s — OK
+Ran 28 tests in 3.368s — OK
 ```
 
-New Phase 5 tests (all pass):
-- `test_imports_cleanly`
-- `test_initial_status_is_idle`
-- `test_clear_context`
-- `test_select_model_picks_preferred`
-- `test_select_model_falls_back_to_first`
-- `test_select_model_empty_returns_none`
-- `test_offline_callback_when_not_running`
-- `test_context_trimming`
+New Phase 6 tests (all pass):
+- `test_imports_cleanly`, `test_initial_state`, `test_speak_empty_string_is_noop`
+- `test_speak_queues_text`, `test_stop_sends_sentinel`
+- `test_faster_whisper_importable`, `test_sounddevice_importable`
+- `test_piper_importable`, `test_openwakeword_importable`
+
+Live end-to-end test: `AiBrain` with real `qwen2.5:3b` replied correctly in <2 s.
 
 ## Current Implementation
 
 | File | Purpose |
 |---|---|
 | `src/companion/modules/ai_brain.py` | Ollama client, model selection, conversation engine |
-| `src/companion/chat_panel.py` | Chat UI widget |
-| `src/companion/app.py` | Overlay, tray, Phase 4+5 wiring |
+| `src/companion/modules/voice_engine.py` | Wake-word, STT, TTS |
+| `src/companion/chat_panel.py` | Chat UI with mic button and TTS toggle |
+| `src/companion/app.py` | Overlay, tray, Phase 4+5+6 wiring |
 | `src/companion/character_view.py` | Qt Quick 3D drag widget |
 | `src/companion/ui/character_scene.qml` | 3D scene + all Phase 3 animations |
-| `tests/test_foundation.py` | 19 tests (Phase 1 + 4 + 5) |
+| `config/default_config.json` | Added `ai.*` section with model/inference config |
+| `requirements.txt` | Updated with Phase 6 packages |
+| `tests/test_foundation.py` | 28 tests (all phases) |
 
-## Ollama Setup Required
+## Runtime Notes
 
-Ollama is **not installed** on this machine. AI chat features will show an offline message until the user:
-
-1. Downloads and installs Ollama from https://ollama.com (free, Windows installer).
-2. Pulls a model: `ollama pull qwen2.5:3b` (recommended — ~2 GB, fast on the RTX 3050).
-   Other options: `ollama pull qwen3:4b`, `ollama pull llama3.2:3b`, `ollama pull gemma3:4b`.
-3. The app auto-detects the model on next launch (or immediately if already running).
-
-All other features (overlay, character, animations, tray) work without Ollama.
+- Ollama must be running for AI chat to work. It auto-starts with Windows if set up as a service, or starts when the companion launches (the companion calls the API; Ollama serves it).
+- Piper TTS voice model (`en_US-ryan-medium`) downloads on first TTS use to `data/piper_models/` (~65 MB). The directory is gitignored.
+- Whisper `tiny` model downloads on first STT use to the HuggingFace cache (~75 MB).
+- Wake word is `hey jarvis` (say it clearly near the mic).
 
 ## Known Limitations
 
-- Phase 3 model is a low-poly procedural reconstruction. Sitting/sleeping are stylised.
+- Phase 3 model is low-poly procedural. Sitting/sleeping are stylised.
 - Balsam component has a known visual-scale/geometry defect (TD-008).
-- Ollama not yet installed — AI chat offline until installed (expected; documented).
+- Wake-word `hey_jarvis` is a placeholder built-in. A custom "hey buddy" or "hey shubh" model requires training data (future phase / post-Phase 13).
+- TTS voice is English only; language switching is a future feature.
 
-## Next Task — Phase 6: Voice System
+## Next Task — Phase 7: Memory System
 
-Phase 5 complete. Awaiting user approval before starting Phase 6.
+Phase 6 complete. Awaiting user approval before Phase 7.
 
-**Phase 6 objectives (PRD §16, Phase 6):**
-- Wake-word detection (local, offline).
-- Speech recognition (Whisper).
-- Text-to-speech (Piper or suitable alternative).
-- Synchronise talking animations with TTS output.
-- Voice interruption.
-
-**Key pre-work for Phase 6:** Verify Python 3.14 wheel availability for `faster-whisper` and Piper before installing. If wheels are unavailable for 3.14, propose installing Python 3.11/3.12.
+**Phase 7 objectives (PRD §16, Phase 7):**
+- Integrate SQLite for persistent memory.
+- Store conversation history across sessions.
+- Implement personal/project/task memory categories.
+- Implement memory retrieval for context injection.
+- Implement memory management UI (view, edit, delete, clear).
 
 ## Dependencies and Environment
 
-- Python `.venv`: Python 3.14.0, `PySide6-Essentials==6.12.1`, `PySide6-Addons==6.12.1`, `shiboken6==6.12.1`, `requests==2.34.2` (pre-existing).
-- No new packages added in Phase 5 (stdlib `urllib` used for Ollama HTTP calls).
+- Python `.venv`: Python 3.14.0, PySide6 6.12.1 (Essentials+Addons), `requests==2.34.2`, `faster-whisper==1.2.1`, `sounddevice==0.5.6`, `piper-tts==1.9.3`, `openwakeword==0.6.0` (and their transitive deps).
+- Ollama: `C:\Users\shubh\AppData\Local\Programs\Ollama\ollama.exe` — running.
+- Model: `qwen2.5:3b` (1.9 GB, pulled and confirmed working).
 - Blender 5.3.1: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`.
 - Remote: `https://github.com/Cold-artist/AI-companion.git`, branch `main`.
 

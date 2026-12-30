@@ -116,3 +116,17 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Zero-budget compliance:** Ollama is Apache 2.0 licensed and free. All models in PREFERRED_MODELS are publicly available without payment.
 - **Ollama install note:** Ollama is not yet installed on this machine. User must install it from https://ollama.com and pull a model (e.g. `ollama pull qwen2.5:3b`) before AI features activate. The app starts and all UI works without it.
 - **Consequences:** Phase 5 complete. Phase 6 (Voice System) is next pending user approval.
+
+---
+
+## TD-011 — Phase 6 Voice System Stack
+
+- **Date:** 2026-12-30
+- **Ollama model selected:** `qwen2.5:3b` — confirmed as the permanent default. Runs fully on RTX 3050 GPU (1.9 GB / ~2 GB VRAM), <2 s response time, no context-limit issues. Priority order in `PREFERRED_MODELS` updated to list it first.
+- **Wake-word:** openwakeword 0.6.0 with built-in `hey_jarvis` ONNX model (no training or separate download required). Runs in a background thread reading 1280-sample chunks at 16 kHz. Threshold 0.5. Triggers `start_listening()` on detection.
+- **STT:** faster-whisper 1.2.1 with `tiny` model (75 MB). Runs on CUDA/int8 on the RTX 3050 (~200 MB VRAM); falls back to CPU/int8 automatically. VAD filter enabled. Captures up to 8 s of audio, stops on 1.5 s trailing silence.
+- **TTS:** piper-tts 1.9.3 with `en_US-ryan-medium` voice (~65 MB ONNX model). Auto-downloaded to `data/piper_models/` on first use. Renders to `io.BytesIO` PCM buffer, played via `sounddevice.play()` — no temp files. `interrupt_speech()` calls `sounddevice.stop()`.
+- **Audio I/O:** sounddevice 0.5.6 wraps PortAudio. Used for both mic recording (InputStream) and speaker playback (play).
+- **Thread model:** Each subsystem in a daemon thread; Qt UI updates via `_ResponseBridge` QObject+Signal bridge in `chat_panel.py`.
+- **Zero-budget compliance:** openwakeword (Apache 2), faster-whisper (MIT), piper-tts (MIT), sounddevice (MIT). All models are free and open.
+- **Consequences:** Phase 6 complete. Phase 7 (Memory / SQLite) is next pending user approval.

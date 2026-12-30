@@ -1,10 +1,12 @@
-"""Chat panel — Phase 5: lightweight text conversation UI.
+"""Chat panel — Phase 5/6: text conversation UI + voice controls.
 
 A separate QWidget window (not part of the transparent overlay) that:
 - Displays conversation history (user + assistant messages).
 - Accepts text input and sends it to AiBrain.
 - Receives responses via Qt signals (thread-safe from background thread).
 - Shows model status (ready / thinking / offline).
+- Provides a mic button for push-to-talk speech input (Phase 6).
+- Speaks AI responses via TTS (Phase 6).
 - Provides a "Clear conversation" button.
 - Opens/closes independently of the character overlay.
 """
@@ -14,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt, QMetaObject, Q_ARG, QObject, Signal, Slot
-from PySide6.QtGui import QColor, QFont, QKeyEvent, QPalette
+from PySide6.QtGui import QFont, QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -23,7 +25,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -34,13 +35,18 @@ logger = logging.getLogger("companion.chat_panel")
 
 
 # ---------------------------------------------------------------------------
-# Signal bridge — receives AI responses from background thread safely
+# Signal bridge — receives AI responses and voice events from background threads
 # ---------------------------------------------------------------------------
 
 class _ResponseBridge(QObject):
-    """Emits Qt signals from the AI background thread to the main thread."""
-    response_ready = Signal(str, str)   # (text, error)
-    status_changed = Signal(str)        # new status string
+    """Emits Qt signals from background threads to the main thread."""
+    response_ready = Signal(str, str)       # (text, error)
+    status_changed = Signal(str)            # new status string
+    transcript_ready = Signal(str)          # STT transcript
+    tts_started = Signal()
+    tts_ended = Signal()
+    voice_error = Signal(str)
+    listening_started = Signal()
 
 
 # ---------------------------------------------------------------------------
@@ -109,12 +115,27 @@ class ChatPanel(QWidget):
     # Emitted when the character should switch animation state
     animation_state_changed = Signal(str)
 
-    def __init__(self, brain: AiBrain, parent: QWidget | None = None) -> None:
+    def __init__(self, brain: AiBrain, voice=None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._brain = brain
+        self._voice = voice         # VoiceEngine | None
+        self._tts_enabled = True    # user toggle
         self._bridge = _ResponseBridge()
         self._bridge.response_ready.connect(self._on_response)
         self._bridge.status_changed.connect(self._on_status_changed)
+        self._bridge.transcript_ready.connect(self._on_transcript)
+        self._bridge.tts_started.connect(self._on_tts_started)
+        self._bridge.tts_ended.connect(self._on_tts_ended)
+        self._bridge.voice_error.connect(self._on_voice_error)
+        self._bridge.listening_started.connect(self._on_listening_started)
+
+        # Wire voice engine callbacks → bridge signals
+        if self._voice is not None:
+            self._voice.on_transcript = lambda t: self._bridge.transcript_ready.emit(t)
+            self._voice.on_tts_start = lambda: self._bridge.tts_started.emit()
+            self._voice.on_tts_end = lambda: self._bridge.tts_ended.emit()
+            self._voice.on_error = lambda m: self._bridge.voice_error.emit(m)
+            self._voice.on_listening_start = lambda: self._bridge.listening_started.emit()
 
         self._setup_window()
         self._build_ui()
@@ -190,9 +211,20 @@ class ChatPanel(QWidget):
         self._send_btn = QPushButton("Send")
         self._send_btn.clicked.connect(self._send)
         input_row.addWidget(self._send_btn)
+
+        # Mic button (push-to-talk) — only shown if voice engine present
+        self._mic_btn = QPushButton("🎤")
+        self._mic_btn.setFixedWidth(40)
+        self._mic_btn.setToolTip("Push to talk (click once to start, once to stop)")
+        self._mic_btn.setVisible(self._voice is not None)
+        self._mic_btn.clicked.connect(self._toggle_mic)
+        input_row.addWidget(self._mic_btn)
+
         root.addLayout(input_row)
 
-        # --- Clear button ---
+        # --- Bottom row: clear + TTS toggle ---
+        bottom_row = QHBoxLayout()
+
         clear_btn = QPushButton("Clear conversation")
         clear_btn.setStyleSheet(
             "QPushButton { background-color: #2a2a4a; color: #8888aa; "
@@ -200,7 +232,21 @@ class ChatPanel(QWidget):
             "QPushButton:hover { background-color: #3a3a5c; color: #e8e8f0; }"
         )
         clear_btn.clicked.connect(self._clear)
-        root.addWidget(clear_btn)
+        bottom_row.addWidget(clear_btn)
+
+        self._tts_btn = QPushButton("🔊 Voice on")
+        self._tts_btn.setCheckable(True)
+        self._tts_btn.setChecked(True)
+        self._tts_btn.setVisible(self._voice is not None)
+        self._tts_btn.setStyleSheet(
+            "QPushButton { background-color: #2a2a4a; color: #8888aa; "
+            "border: 1px solid #3a3a5c; }"
+            "QPushButton:checked { background-color: #1a3a5a; color: #77bbff; }"
+        )
+        self._tts_btn.clicked.connect(self._toggle_tts)
+        bottom_row.addWidget(self._tts_btn)
+
+        root.addLayout(bottom_row)
 
         # Kick off status refresh
         self._refresh_status()
@@ -234,6 +280,12 @@ class ChatPanel(QWidget):
         else:
             self._add_bubble(text, "assistant")
             self.animation_state_changed.emit("talking")
+            # Speak the response if TTS is enabled and voice engine is ready
+            if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
+                self._voice.speak(text)
+            else:
+                # No TTS — immediately return to idle after a short display delay
+                self.animation_state_changed.emit("idle")
 
         self._refresh_status()
 
@@ -298,6 +350,51 @@ class ChatPanel(QWidget):
             if item.widget():
                 item.widget().deleteLater()
         logger.info("Chat panel cleared.")
+
+    # ------------------------------------------------------------------
+    # Voice controls
+    # ------------------------------------------------------------------
+
+    def _toggle_mic(self) -> None:
+        if self._voice is None:
+            return
+        if self._voice.is_listening:
+            # Second click — do nothing, recording stops on silence automatically
+            return
+        self._voice.start_listening()
+
+    def _toggle_tts(self, checked: bool) -> None:
+        self._tts_enabled = checked
+        self._tts_btn.setText("🔊 Voice on" if checked else "🔇 Voice off")
+
+    @Slot(str)
+    def _on_transcript(self, text: str) -> None:
+        """STT finished — treat transcript as typed input."""
+        self._mic_btn.setText("🎤")
+        self._mic_btn.setEnabled(True)
+        if text.strip():
+            self._input.setText(text)
+            self._send()
+
+    @Slot()
+    def _on_listening_started(self) -> None:
+        self._mic_btn.setText("⏺")
+        self._mic_btn.setEnabled(True)
+        self.animation_state_changed.emit("listening")
+
+    @Slot()
+    def _on_tts_started(self) -> None:
+        self.animation_state_changed.emit("talking")
+
+    @Slot()
+    def _on_tts_ended(self) -> None:
+        self.animation_state_changed.emit("idle")
+
+    @Slot(str)
+    def _on_voice_error(self, message: str) -> None:
+        self._add_bubble(f"⚠ Voice: {message}", "error")
+        self._mic_btn.setText("🎤")
+        self._mic_btn.setEnabled(True)
 
     # ------------------------------------------------------------------
     # Close — hide instead of destroy so it can be re-opened

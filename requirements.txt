@@ -2,3 +2,19 @@
 # Qt Quick 3D is provided by PySide6-Addons; keep versions aligned with Essentials.
 PySide6-Essentials>=6.8,<7.0
 PySide6-Addons>=6.8,<7.0
+
+# Phase 6 — Voice System (all free/open-source, offline)
+# Speech recognition: faster-whisper wraps CTranslate2-quantised Whisper models.
+# Runs on CUDA (RTX 3050) with int8 for minimal VRAM usage (~200 MB for tiny).
+faster-whisper>=1.0.0,<2.0.0
+
+# Audio I/O: sounddevice wraps PortAudio for cross-platform mic/speaker access.
+sounddevice>=0.4.0,<1.0.0
+
+# Text-to-speech: piper-tts is a fast offline neural TTS (ONNX).
+# en_US-ryan-medium voice is ~65 MB, downloaded on first use to data/piper_models/.
+piper-tts>=1.9.0,<2.0.0
+
+# Wake-word detection: openwakeword runs ONNX wake-word models locally.
+# Uses built-in "hey_jarvis" model — no training or separate download needed.
+openwakeword>=0.6.0,<1.0.0

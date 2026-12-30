@@ -245,22 +245,31 @@ class TestPhase5AiBrain(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_offline_callback_when_not_running(self) -> None:
-        """When Ollama is not running, send_message must call back with an error."""
+        """When no model is selected, send_message must call back with an error."""
         import time
         from companion.modules.ai_brain import AiBrain
         brain = AiBrain()
-        brain.status = "offline"  # simulate no Ollama
+        # Force offline state: status offline AND no model, so the re-check
+        # path also fails (model stays None regardless of Ollama availability)
+        brain.status = "offline"
+        brain._model = None
+        # Patch is_ollama_running to always return False for this test
+        import companion.modules.ai_brain as _ab
+        _orig = _ab.is_ollama_running
+        _ab.is_ollama_running = lambda: False
 
         results: list = []
 
         def _cb(text, error):
             results.append((text, error))
 
-        brain.send_message("hello", callback=_cb)
-        # Wait for the background thread (max 3 s)
-        deadline = time.time() + 3
-        while not results and time.time() < deadline:
-            time.sleep(0.05)
+        try:
+            brain.send_message("hello", callback=_cb)
+            deadline = time.time() + 3
+            while not results and time.time() < deadline:
+                time.sleep(0.05)
+        finally:
+            _ab.is_ollama_running = _orig
 
         self.assertTrue(results, "callback was never called")
         text, error = results[0]
@@ -280,6 +289,61 @@ class TestPhase5AiBrain(unittest.TestCase):
         if len(brain._context) > max_messages:
             brain._context = brain._context[-max_messages:]
         self.assertLessEqual(len(brain._context), max_messages)
+
+
+class TestPhase6VoiceEngine(unittest.TestCase):
+    """Unit tests for the Voice Engine module (no mic/speaker hardware needed)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine
+        self.assertTrue(callable(VoiceEngine))
+
+    def test_initial_state(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine
+        v = VoiceEngine()
+        self.assertFalse(v.stt_ready)
+        self.assertFalse(v.tts_ready)
+        self.assertFalse(v.wakeword_ready)
+        self.assertFalse(v.is_listening)
+        self.assertFalse(v.is_speaking)
+
+    def test_speak_empty_string_is_noop(self) -> None:
+        """speak('') must not enqueue anything or raise."""
+        from companion.modules.voice_engine import VoiceEngine
+        v = VoiceEngine()
+        v.speak("")   # must not raise
+        self.assertEqual(v._tts_queue.qsize(), 0)
+
+    def test_speak_queues_text(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine
+        v = VoiceEngine()
+        v.speak("hello world")
+        self.assertEqual(v._tts_queue.qsize(), 1)
+        self.assertEqual(v._tts_queue.get_nowait(), "hello world")
+
+    def test_stop_sends_sentinel(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine
+        v = VoiceEngine()
+        # start() spawns threads; we test stop() sentinel directly
+        v.stop()
+        sentinel = v._tts_queue.get_nowait()
+        self.assertIsNone(sentinel)
+
+    def test_faster_whisper_importable(self) -> None:
+        import faster_whisper
+        self.assertTrue(hasattr(faster_whisper, "WhisperModel"))
+
+    def test_sounddevice_importable(self) -> None:
+        import sounddevice
+        self.assertTrue(hasattr(sounddevice, "play"))
+
+    def test_piper_importable(self) -> None:
+        from piper.voice import PiperVoice  # noqa: F401
+        self.assertTrue(callable(PiperVoice))
+
+    def test_openwakeword_importable(self) -> None:
+        from openwakeword.model import Model  # noqa: F401
+        self.assertTrue(callable(Model))
 
 
 if __name__ == "__main__":

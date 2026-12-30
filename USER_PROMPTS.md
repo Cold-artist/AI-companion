@@ -297,10 +297,14 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 ---
 
-## Entry 30 — 2026-12-30 (Start Phase 5)
+## Entry 30 — 2026-12-30 (Start Phase 5 + 6)
 
 **User Prompt (verbatim):**
 > sure man go for it
+> move to next phase also install ollama and pick the best one model thatt works everytime and without hiting liits
 
-**Requirement:** Start Phase 5 — Local AI. Implement Ollama local inference, conversational text interface, request routing, and conversation context.
-**Action:** Implemented Phase 5 — AI Brain module (`src/companion/modules/ai_brain.py`) and Chat Panel UI (`src/companion/chat_panel.py`), wired into `app.py`. 19/19 tests pass. Committed and pushed to `origin/main`.
+**Requirement:** Start Phase 5 (Local AI), install Ollama, select the best model for the hardware, then proceed to Phase 6 (Voice System).
+**Action:**
+- Phase 5 AI brain + chat panel built and tested (commit `c6ce792`).
+- Ollama installed (`OllamaSetup.exe`); `qwen2.5:3b` pulled (1.9 GB, RTX 3050 confirmed, end-to-end test passed).
+- Phase 6 voice system built: `voice_engine.py` with openwakeword wake-word, faster-whisper STT, piper-tts TTS. Chat panel updated with mic button + TTS toggle. 28/28 tests pass. Committed and pushed.

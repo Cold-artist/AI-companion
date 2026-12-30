@@ -40,13 +40,16 @@ OLLAMA_TAGS_URL = f"{OLLAMA_BASE}/api/tags"
 OLLAMA_PULL_URL = f"{OLLAMA_BASE}/api/pull"
 
 # Preferred models in priority order (first available wins).
-# All are free, locally-run, and benchmarked against the hardware spec.
+# Primary: qwen2.5:3b — 1.9 GB on disk, ~2 GB VRAM, confirmed working on
+# RTX 3050 6 GB. Fast, reliable, no context-limit issues for everyday tasks.
+# Fallbacks cover cases where the user has a different model pulled.
 PREFERRED_MODELS = [
-    "qwen3:4b",
     "qwen2.5:3b",
+    "qwen2.5:3b-instruct",
+    "qwen3:4b",
     "llama3.2:3b",
     "gemma3:4b",
-    "qwen2:1.5b",   # ultra-light fallback
+    "qwen2:1.5b",   # ultra-light last-resort fallback
 ]
 
 # Keep at most this many user+assistant turn pairs in context (each pair = 2 messages).
@@ -193,8 +196,18 @@ class AiBrain:
             self.status = "offline"
             return
 
-        model = select_model(available)
-        self._model = model
+        # Honour a user-pinned model from config if it is available
+        pinned: str | None = None
+        if self._config is not None:
+            pinned = self._config.get("ai.preferred_model")
+        if pinned:
+            for name in available:
+                if name.startswith(pinned.split(":")[0]) or name == pinned:
+                    self._model = name
+                    break
+        if self._model is None:
+            self._model = select_model(available)
+
         self.status = "ready"
         logger.info("AI brain ready with model: %s", self._model)
 
@@ -243,7 +256,8 @@ class AiBrain:
             # Append user turn
             self._context.append({"role": "user", "content": user_text})
             # Trim context to cap
-            max_messages = MAX_CONTEXT_TURNS * 2
+            max_turns = int(self._config.get("ai.max_context_turns", MAX_CONTEXT_TURNS)) if self._config else MAX_CONTEXT_TURNS
+            max_messages = max_turns * 2
             if len(self._context) > max_messages:
                 self._context = self._context[-max_messages:]
 
@@ -254,8 +268,8 @@ class AiBrain:
             "messages": messages,
             "stream": False,
             "options": {
-                "num_predict": 512,   # cap token output for speed
-                "temperature": 0.7,
+                "num_predict": int(self._config.get("ai.num_predict", 512)) if self._config else 512,
+                "temperature": float(self._config.get("ai.temperature", 0.7)) if self._config else 0.7,
             },
         }
 

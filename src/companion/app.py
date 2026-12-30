@@ -416,14 +416,27 @@ def run_gui(
     logger.info("Desktop overlay started (%dx%d).", window.width(), window.height())
 
     # -----------------------------------------------------------------------
-    # Phase 5 — AI Brain + Chat Panel
+    # Phase 5/6 — AI Brain + Voice Engine + Chat Panel
     # -----------------------------------------------------------------------
     if auto_close_ms is None:
         brain = AiBrain(config)
         brain.start()
 
+        from companion.modules.voice_engine import VoiceEngine
+        voice = VoiceEngine(config)
+        voice.start()
+
+        # Start wake-word detection after a short delay so models can load
+        def _start_wakeword() -> None:
+            import time
+            time.sleep(5)
+            voice.start_wake_word_detection()
+
+        import threading
+        threading.Thread(target=_start_wakeword, daemon=True, name="ww-delay").start()
+
         from companion.chat_panel import ChatPanel
-        chat = ChatPanel(brain)
+        chat = ChatPanel(brain, voice=voice)
 
         # Connect character animation state changes from chat panel
         def _on_anim_state(state: str) -> None:
@@ -437,7 +450,6 @@ def run_gui(
             chat.show()
             chat.raise_()
             chat.activateWindow()
-
         # Add "Open chat" to tray menu (insert before the separator before Exit)
         open_chat_action = QAction("Open chat", tray_menu)
         open_chat_action.triggered.connect(_open_chat)
