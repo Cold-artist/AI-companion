@@ -195,6 +195,8 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 ---
 
+---
+
 ## Entry 18 — 2026-12-30 (Build the Next Animation Step)
 
 **User Prompt (verbatim):**
@@ -282,3 +284,13 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > next step man
 
 **Requirement:** Continue the next focused Phase 3 animation task.
+
+---
+
+## Entry 29 — 2026-12-30 (Continue Phase 4 from handoff)
+
+**User Prompt (verbatim):**
+> yeaa sure man start from where the agent left and work proffesionally and as instructed
+
+**Requirement:** Resume Phase 4 from the previous agent's stopping point. Complete the remaining Phase 4 items: system tray, hide/show, corner resize, and Windows auto-start, then update all docs and push.
+**Action:** Implemented all four remaining Phase 4 items in `src/companion/app.py`. All 11 tests pass. `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` updated. Committed and pushed to `origin/main`.

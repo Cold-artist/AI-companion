@@ -14,7 +14,7 @@ Rectangle {
         : (runtimeCharacter.status === RuntimeLoader.Success
             ? "loaded"
             : (runtimeCharacter.status === RuntimeLoader.Error ? runtimeCharacter.errorString : "loading"))
-    color: "#25282d"
+    color: "transparent"
 
     onAnimationStateChanged: {
         if (sceneRoot.useBalsamComponent)
@@ -112,7 +112,7 @@ Rectangle {
         anchors.fill: parent
         camera: camera
         environment: SceneEnvironment {
-            clearColor: "#25282d"
+            clearColor: "transparent"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
             antialiasingQuality: SceneEnvironment.High

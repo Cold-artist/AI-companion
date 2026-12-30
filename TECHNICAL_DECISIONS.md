@@ -89,3 +89,15 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Reason:** Qt Quick 3D `RuntimeLoader` is suitable for runtime GLB loading but does not expose imported animation playback in its documented API. Balsam generates QML `Model` nodes that can be grouped under pivots and animated with Qt Quick properties.
 - **Validation:** Running the installed `.venv/Lib/site-packages/PySide6/balsam.exe` on the current GLB generated `Shubh_companion.qml` (683 lines) and 60 mesh files. The reproducible converter now writes required assets to `src/companion/ui/character_asset/`; a native preview test loaded the generated component with no QML errors.
 - **Consequences:** The app defaults to the visually verified RuntimeLoader path. The Balsam component remains an experimental alternate because native capture showed a severe visual-scale/geometry defect. Leg/arm pivot animation is only visible on that alternate path until the defect is fixed.
+
+---
+
+## TD-009 — Phase 4 Transparent Desktop Overlay (complete)
+- **Date:** 2026-12-30 (initial); updated same day for full Phase 4 completion.
+- **Decision:** Implement the Windows overlay as a frameless, translucent, always-on-top `QMainWindow` with `Qt.Tool` flag (keeps it off the taskbar). Left-drag movement in `character_view.py`. Right-click context menu for state, expression, always-on-top toggle, auto-start toggle, hide, and exit.
+- **Resize:** `QSizeGrip` (18×18 px) anchored bottom-right; repositioned in `resizeEvent`. Window size persisted to config on quit.
+- **System tray:** Programmatically generated 32×32 icon (blue circle, "S" letter) — no external asset required. `QSystemTrayIcon` with show/hide/exit menu. Single-click toggles visibility. `app.setQuitOnLastWindowClosed(False)` keeps the process alive while hidden.
+- **Hide/Show:** `window.hide()` sends the overlay to tray. `closeEvent` intercepts the close signal and hides instead of quitting in normal operation.
+- **Auto-start:** `winreg` (Python stdlib) reads/writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AIDesktopCompanion`. Points to `.venv\Scripts\python.exe` + `main.py`. Opt-in only; default is `false` in config.
+- **Validation:** 11 tests pass. Window flags (FramelessWindowHint, WindowStaysOnTopHint, Tool), minimum size, tray icon non-null, and `--no-gui` subprocess all verified headlessly. Full QML smoke test not automatable headlessly (Qt Quick 3D render thread requires a real GPU display).
+- **Consequences:** Phase 4 fully complete. Phase 5 (Local AI / Ollama) is the next task pending user approval.

@@ -1,16 +1,102 @@
-"""Minimal PySide6 desktop foundation window (Phase 1)."""
+"""PySide6 entry point — transparent desktop companion overlay.
+
+Phase 4 features implemented here:
+- Frameless, translucent, always-on-top window (TD-009)
+- Left-drag movement (character_view.py)
+- Right-click context menu (character state, expression, hide, exit)
+- Corner resize grip (bottom-right drag)
+- System tray icon with show/hide/exit menu
+- Windows auto-start toggle (winreg HKCU Run key, opt-in)
+"""
 
 from __future__ import annotations
 
 import logging
 import sys
-from pathlib import Path
 
 from companion import APP_NAME, APP_VERSION
 from companion.character_view import MODEL_PATH, create_character_view
-from companion.config import ConfigManager
+from companion.config import ConfigManager, PROJECT_ROOT
 from companion.errors import install_exception_hook
 
+
+# ---------------------------------------------------------------------------
+# Tray icon: generate a small coloured icon programmatically (no asset file
+# required) so the tray works out-of-the-box on a fresh checkout.
+# ---------------------------------------------------------------------------
+
+def _make_tray_icon():
+    """Return a QIcon suitable for the system tray (32×32, blue circle)."""
+    from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
+    from PySide6.QtCore import Qt
+
+    size = 32
+    px = QPixmap(size, size)
+    px.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(px)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QBrush(QColor("#3a7bd5")))
+    painter.setPen(QColor("#1a4a9a"))
+    painter.drawEllipse(2, 2, size - 4, size - 4)
+    # Draw a simple "S" letter so it's recognisable in the tray
+    painter.setPen(QColor("white"))
+    from PySide6.QtGui import QFont
+    font = QFont("Arial", 14, QFont.Weight.Bold)
+    painter.setFont(font)
+    painter.drawText(px.rect(), Qt.AlignmentFlag.AlignCenter, "S")
+    painter.end()
+    return QIcon(px)
+
+
+# ---------------------------------------------------------------------------
+# Windows auto-start helpers
+# ---------------------------------------------------------------------------
+
+_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_APP_REG_NAME = "AIDesktopCompanion"
+
+
+def _get_autostart_state() -> bool:
+    """Return True if the app is currently registered to start with Windows."""
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_READ)
+        winreg.QueryValueEx(key, _APP_REG_NAME)
+        winreg.CloseKey(key)
+        return True
+    except (OSError, FileNotFoundError):
+        return False
+
+
+def _set_autostart(enabled: bool, logger: logging.Logger) -> None:
+    """Add or remove the app from the Windows HKCU Run registry key."""
+    try:
+        import winreg
+        key = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, _RUN_KEY, 0,
+            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE,
+        )
+        if enabled:
+            # Point to the venv Python and main.py so it launches correctly
+            python_exe = str(PROJECT_ROOT / ".venv" / "Scripts" / "python.exe")
+            main_script = str(PROJECT_ROOT / "main.py")
+            value = f'"{python_exe}" "{main_script}"'
+            winreg.SetValueEx(key, _APP_REG_NAME, 0, winreg.REG_SZ, value)
+            logger.info("Auto-start registered: %s", value)
+        else:
+            try:
+                winreg.DeleteValue(key, _APP_REG_NAME)
+                logger.info("Auto-start removed from registry.")
+            except FileNotFoundError:
+                pass  # Already absent — that's fine
+        winreg.CloseKey(key)
+    except OSError as exc:
+        logger.warning("Failed to update auto-start registry key: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Main GUI entry point
+# ---------------------------------------------------------------------------
 
 def run_gui(
     config: ConfigManager,
@@ -18,21 +104,21 @@ def run_gui(
     *,
     auto_close_ms: int | None = None,
 ) -> int:
-    """Launch the Phase 1 foundation window and return the Qt exit code."""
+    """Launch the transparent, always-on-top desktop companion window."""
     try:
         from PySide6.QtCore import Qt, QTimer
-        from PySide6.QtGui import QCloseEvent, QFont
+        from PySide6.QtGui import QAction, QCloseEvent
         from PySide6.QtWidgets import (
             QApplication,
-            QComboBox,
-            QFrame,
-            QLabel,
             QMainWindow,
+            QMenu,
             QMessageBox,
-            QPushButton,
+            QSizeGrip,
+            QSystemTrayIcon,
             QVBoxLayout,
             QWidget,
         )
+        from PySide6.QtGui import QColor
     except ImportError as exc:
         logger.error(
             "PySide6 is not installed or failed to import: %s. "
@@ -44,140 +130,289 @@ def run_gui(
     app = QApplication.instance()
     if app is None:
         app = QApplication(sys.argv)
+    # Prevent the app from quitting when the overlay is hidden to tray
+    app.setQuitOnLastWindowClosed(False)
     app.setApplicationName(str(config.get("app.name", APP_NAME)))
     app.setApplicationVersion(str(config.get("app.version", APP_VERSION)))
 
-    class FoundationWindow(QMainWindow):
+    tray_icon = _make_tray_icon()
+
+    class CompanionOverlay(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
-            app_name = str(config.get("app.name", APP_NAME))
-            app_version = str(config.get("app.version", APP_VERSION))
-            self.setWindowTitle(f"{app_name} v{app_version} — Foundation")
-            width = int(config.get("window.width", 520))
-            height = int(config.get("window.height", 380))
-            self.resize(width, height)
+            self.setWindowTitle(f"{config.get('app.name', APP_NAME)} — Desktop Companion")
+            self.setWindowFlags(
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool        # keeps it off the taskbar
+            )
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
+            self.setStyleSheet("QMainWindow { background: transparent; }")
+            self.resize(
+                max(300, min(int(config.get("window.width", 420)), 800)),
+                max(400, min(int(config.get("window.height", 400)), 900)),
+            )
+            self.setMinimumSize(220, 300)
 
             saved_x = config.get("window.x")
             saved_y = config.get("window.y")
-            if config.get("window.remember_position", True) and saved_x is not None and saved_y is not None:
+            if (
+                config.get("window.remember_position", True)
+                and saved_x is not None
+                and saved_y is not None
+            ):
                 self.move(int(saved_x), int(saved_y))
 
+            # --- Central widget & layout ---------------------------------
             central = QWidget()
+            central.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            central.setStyleSheet("background: transparent;")
             layout = QVBoxLayout(central)
-            layout.setContentsMargins(24, 24, 24, 24)
-            layout.setSpacing(14)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(0)
 
-            title = QLabel(app_name)
-            title_font = QFont()
-            title_font.setPointSize(16)
-            title_font.setBold(True)
-            title.setFont(title_font)
-            layout.addWidget(title)
+            self.character_view = create_character_view()
+            self.character_view.setMinimumSize(220, 300)
+            self.character_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.character_view.setClearColor(QColor(0, 0, 0, 0))
+            layout.addWidget(self.character_view)
 
-            subtitle = QLabel(f"Version {app_version}  •  Phase 3: Character Animations")
-            subtitle.setStyleSheet("color: #666666;")
-            layout.addWidget(subtitle)
-
-            divider = QFrame()
-            divider.setFrameShape(QFrame.Shape.HLine)
-            divider.setFrameShadow(QFrame.Shadow.Sunken)
-            layout.addWidget(divider)
-
-            character_view = create_character_view()
-            character_view.setMinimumHeight(250)
-            layout.addWidget(character_view, stretch=1)
-            if not MODEL_PATH.is_file():
-                logger.warning("3D character model is missing: %s", MODEL_PATH)
-            character_view.statusChanged.connect(
-                lambda: logger.info("Qt Quick 3D scene status: %s", character_view.status().name)
+            # --- Corner resize grip (bottom-right) -----------------------
+            self._grip = QSizeGrip(self)
+            self._grip.setFixedSize(18, 18)
+            self._grip.setStyleSheet(
+                "QSizeGrip { background: rgba(255,255,255,40); border-radius: 4px; }"
             )
-            animation_controls = QWidget()
-            animation_layout = QVBoxLayout(animation_controls)
-            animation_layout.setContentsMargins(0, 0, 0, 0)
-            animation_label = QLabel("Character state")
-            animation_selector = QComboBox()
-            animation_selector.addItems(
-                ["Idle", "Walking", "Sitting", "Sleeping", "Waking", "Listening", "Talking"]
-            )
-            animation_selector.currentTextChanged.connect(
-                lambda state: character_view.rootObject().setProperty("animationState", state.lower())
-                if character_view.rootObject() is not None
-                else None
-            )
-            animation_layout.addWidget(animation_label)
-            animation_layout.addWidget(animation_selector)
-            expression_label = QLabel("Facial expression")
-            expression_selector = QComboBox()
-            expression_selector.addItems(["Neutral", "Happy", "Concerned", "Curious", "Sleepy"])
-            expression_selector.currentTextChanged.connect(
-                lambda expression: character_view.rootObject().setProperty("expressionState", expression.lower())
-                if character_view.rootObject() is not None
-                else None
-            )
-            animation_layout.addWidget(expression_label)
-            animation_layout.addWidget(expression_selector)
-            layout.addWidget(animation_controls)
-
-            ref_rel = config.get("character.reference_image", "")
-            ref_path = config.resolve_path(ref_rel) if ref_rel else Path("")
-            ref_status = "Found" if ref_rel and ref_path.is_file() else "Missing"
-            offline_mode = "Enabled" if config.get("app.offline_first", True) else "Disabled"
-            screen_awareness = (
-                "Enabled" if config.get("privacy.screen_awareness_enabled", False) else "Off (default)"
-            )
-            log_path = config.resolve_path(config.get("logging.file", "logs/companion.log"))
-
-            info_lines = [
-                f"<b>Mode:</b> Offline-first ({offline_mode})",
-                f"<b>Character Reference:</b> {ref_status} ({ref_rel or 'not configured'})",
-                f"<b>Screen Awareness:</b> {screen_awareness}",
-                f"<b>User Config:</b> {config.user_path}",
-                f"<b>Log File:</b> {log_path}",
-                "<b>Status:</b> Local 3D character preview with idle and walking states; later systems remain in later phases.",
-            ]
-            if config.warnings:
-                info_lines.append(
-                    f"<b>Config Warnings:</b> {'; '.join(config.warnings)}"
-                )
-
-            details = QLabel("<br>".join(info_lines))
-            details.setWordWrap(True)
-            details.setTextFormat(Qt.TextFormat.RichText)
-            layout.addWidget(details)
-
-            layout.addStretch(1)
-
-            close_btn = QPushButton("Exit Cleanly")
-            close_btn.clicked.connect(self.close)
-            layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+            self._grip.raise_()
 
             self.setCentralWidget(central)
 
-        def closeEvent(self, event: QCloseEvent) -> None:
+            if not MODEL_PATH.is_file():
+                logger.warning("3D character model is missing: %s", MODEL_PATH)
+            self.character_view.statusChanged.connect(
+                lambda: logger.info(
+                    "Qt Quick 3D scene status: %s", self.character_view.status().name
+                )
+            )
+            self.character_view.setContextMenuPolicy(
+                Qt.ContextMenuPolicy.CustomContextMenu
+            )
+            self.character_view.customContextMenuRequested.connect(
+                self._show_context_menu
+            )
+
+        # ------------------------------------------------------------------
+        # Resize grip repositioning
+        # ------------------------------------------------------------------
+        def resizeEvent(self, event) -> None:  # type: ignore[override]
+            super().resizeEvent(event)
+            self._grip.move(
+                self.width() - self._grip.width(),
+                self.height() - self._grip.height(),
+            )
+
+        # ------------------------------------------------------------------
+        # Context menu
+        # ------------------------------------------------------------------
+        def _show_context_menu(self, position) -> None:
+            root = self.character_view.rootObject()
+            menu = QMenu(self)
+
+            if root is not None:
+                # Character state submenu
+                state_menu = menu.addMenu("Character state")
+                for state in [
+                    "Idle", "Walking", "Sitting", "Sleeping", "Waking",
+                    "Listening", "Talking",
+                ]:
+                    action = QAction(state, state_menu)
+                    action.triggered.connect(
+                        lambda _checked=False, v=state: root.setProperty(
+                            "animationState", v.lower()
+                        )
+                    )
+                    state_menu.addAction(action)
+
+                # Facial expression submenu
+                expression_menu = menu.addMenu("Facial expression")
+                for expression in ["Neutral", "Happy", "Concerned", "Curious", "Sleepy"]:
+                    action = QAction(expression, expression_menu)
+                    action.triggered.connect(
+                        lambda _checked=False, v=expression: root.setProperty(
+                            "expressionState", v.lower()
+                        )
+                    )
+                    expression_menu.addAction(action)
+
+                menu.addSeparator()
+
+            # Always-on-top toggle
+            aot_action = QAction("Always on top", menu)
+            aot_action.setCheckable(True)
+            is_top = bool(
+                self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+            )
+            aot_action.setChecked(is_top)
+            aot_action.triggered.connect(self._toggle_always_on_top)
+            menu.addAction(aot_action)
+
+            # Auto-start toggle (skipped in smoke-test mode)
             if auto_close_ms is None:
-                if config.get("window.remember_position", True):
-                    pos = self.pos()
-                    config.set("window.x", pos.x())
-                    config.set("window.y", pos.y())
-                try:
-                    config.save()
-                    logger.info("Configuration saved to %s", config.user_path)
-                except OSError as exc:
-                    logger.warning("Failed to save configuration on close: %s", exc)
+                autostart_action = QAction("Start with Windows", menu)
+                autostart_action.setCheckable(True)
+                autostart_action.setChecked(_get_autostart_state())
+                autostart_action.triggered.connect(self._toggle_autostart)
+                menu.addAction(autostart_action)
+
+            menu.addSeparator()
+
+            # Hide / show
+            menu.addAction("Hide companion", self._hide_to_tray)
+            menu.addSeparator()
+            menu.addAction("Exit companion", self._quit_app)
+
+            menu.exec(self.character_view.mapToGlobal(position))
+
+        # ------------------------------------------------------------------
+        # Always-on-top toggle
+        # ------------------------------------------------------------------
+        def _toggle_always_on_top(self, checked: bool) -> None:
+            flags = self.windowFlags()
+            if checked:
+                flags |= Qt.WindowType.WindowStaysOnTopHint
             else:
-                logger.info("Smoke-test mode: skipped saving window position.")
-            logger.info("Application window closed cleanly.")
-            event.accept()
+                flags &= ~Qt.WindowType.WindowStaysOnTopHint
+            # Re-apply flags — requires a brief hide/show to take effect
+            self.setWindowFlags(flags)
+            self.show()
+            config.set("character.always_on_top", checked)
+            logger.info("Always-on-top set to %s", checked)
 
-    window = FoundationWindow()
+        # ------------------------------------------------------------------
+        # Auto-start toggle
+        # ------------------------------------------------------------------
+        def _toggle_autostart(self, checked: bool) -> None:
+            _set_autostart(checked, logger)
+            config.set("app.auto_start_with_windows", checked)
 
+        # ------------------------------------------------------------------
+        # Hide to tray
+        # ------------------------------------------------------------------
+        def _hide_to_tray(self) -> None:
+            self.hide()
+            if self._tray is not None:
+                self._tray.showMessage(
+                    APP_NAME,
+                    "Companion is hidden. Click the tray icon to show it again.",
+                    QSystemTrayIcon.MessageIcon.Information,
+                    2500,
+                )
+            logger.info("Companion hidden to system tray.")
+
+        # ------------------------------------------------------------------
+        # Quit the whole application
+        # ------------------------------------------------------------------
+        def _quit_app(self) -> None:
+            self._save_state()
+            if self._tray is not None:
+                self._tray.hide()
+            QApplication.quit()
+
+        # ------------------------------------------------------------------
+        # Save window position/size to config
+        # ------------------------------------------------------------------
+        def _save_state(self) -> None:
+            if auto_close_ms is not None:
+                return
+            if config.get("window.remember_position", True):
+                pos = self.pos()
+                config.set("window.x", pos.x())
+                config.set("window.y", pos.y())
+            config.set("window.width", self.width())
+            config.set("window.height", self.height())
+            try:
+                config.save()
+                logger.info("Configuration saved to %s", config.user_path)
+            except OSError as exc:
+                logger.warning("Failed to save configuration on close: %s", exc)
+
+        # ------------------------------------------------------------------
+        # closeEvent — clicking X (shouldn't appear on frameless window, but
+        # guard it anyway) sends to tray rather than quitting outright
+        # ------------------------------------------------------------------
+        def closeEvent(self, event: QCloseEvent) -> None:
+            if auto_close_ms is not None:
+                # Smoke-test: really close
+                logger.info("Smoke-test mode: closing window.")
+                event.accept()
+                return
+            # Normal operation: intercept close → hide to tray
+            event.ignore()
+            self._hide_to_tray()
+
+        # Tray reference set by the outer scope after construction
+        _tray: "QSystemTrayIcon | None" = None
+
+    # -----------------------------------------------------------------------
+    # Build and show the overlay
+    # -----------------------------------------------------------------------
+    window = CompanionOverlay()
+
+    # -----------------------------------------------------------------------
+    # System tray
+    # -----------------------------------------------------------------------
+    tray = QSystemTrayIcon(tray_icon, app)
+    tray.setToolTip(APP_NAME)
+    window._tray = tray  # type: ignore[attr-defined]
+
+    tray_menu = QMenu()
+
+    show_action = QAction("Show companion", tray_menu)
+    show_action.triggered.connect(lambda: (window.show(), window.raise_(), window.activateWindow()))
+    tray_menu.addAction(show_action)
+
+    hide_action = QAction("Hide companion", tray_menu)
+    hide_action.triggered.connect(window._hide_to_tray)
+    tray_menu.addAction(hide_action)
+
+    tray_menu.addSeparator()
+
+    exit_action = QAction("Exit companion", tray_menu)
+    exit_action.triggered.connect(window._quit_app)
+    tray_menu.addAction(exit_action)
+
+    tray.setContextMenu(tray_menu)
+
+    # Single-click on the tray icon toggles visibility
+    def _tray_activated(reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            if window.isVisible():
+                window._hide_to_tray()
+            else:
+                window.show()
+                window.raise_()
+                window.activateWindow()
+
+    tray.activated.connect(_tray_activated)
+    tray.show()
+
+    # -----------------------------------------------------------------------
+    # Exception hook with optional dialog
+    # -----------------------------------------------------------------------
     def show_error_dialog(message: str, _exc: BaseException) -> None:
         if QApplication.instance() is not None and auto_close_ms is None:
-            QMessageBox.critical(window, "Unexpected Error", f"An error occurred:\n{message}")
+            QMessageBox.critical(
+                window, "Unexpected Error", f"An error occurred:\n{message}"
+            )
 
-    install_exception_hook(logger, on_error=show_error_dialog if auto_close_ms is None else None)
+    install_exception_hook(
+        logger,
+        on_error=show_error_dialog if auto_close_ms is None else None,
+    )
+
     window.show()
-    logger.info("Foundation GUI started (%dx%d).", window.width(), window.height())
+    logger.info("Desktop overlay started (%dx%d).", window.width(), window.height())
 
     if auto_close_ms is not None:
         logger.info("Smoke-test timer armed: closing in %d ms.", auto_close_ms)
