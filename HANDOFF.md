@@ -18,6 +18,8 @@
 - Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
 - Added Neutral/Happy/Concerned/Curious expression selector; the Balsam converter now groups both eyebrows under pivots and QML adjusts their angles/height.
 - Native expression/state check (`Happy` → `Curious` → Talking) reports `Ready`/`loaded` with zero QML errors.
+- Refined Sitting into a lower, legs-forward/spread pose using existing hip pivots; adjusted Sleeping to stay fully within the preview and verified Waking returns upright.
+- Captured native Sitting/Sleeping/Waking previews; QML remained `Ready` with no errors. App smoke test and all 6 tests pass.
 - Regenerated Balsam QML/mesh assets and verified the component loads as `Ready` with no QML errors during the walking/idle state switch.
 - App smoke test exits 0; all 6 existing tests pass.
 
@@ -35,13 +37,13 @@
 
 - Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
 - Continue native screenshot validation when changing 3D transforms; the old mouth overlay briefly obscured the model and is now corrected.
-- Walking has pivot-driven arm/leg motion; sitting/sleeping/waking still use whole-model transforms and need more natural pose work.
+- Walking has pivot-driven arm/leg motion. Sitting now spreads/angles the legs forward but remains an approximation; Sleeping/Waking use whole-model transforms.
 - Facial expressions currently adjust eyebrow angle/height for Happy/Concerned/Curious; Talking opens the mouth. Eyes remain static, and Listening has only the visual cue.
 - Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
 ## Exact Next Task
 
-Continue Phase 3 only. Refine sitting/sleeping/waking poses and consider eye-expression shapes beyond brows. Keep state/expression selectors, RuntimeLoader fallback, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Refine Sitting into a more convincing seated pose and add eye-expression shapes beyond brows. Keep Sleeping/Waking within the preview and preserve all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 

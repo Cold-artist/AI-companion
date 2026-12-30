@@ -29,17 +29,29 @@ Rectangle {
                 character.raisedArmPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
             }
         } else if (animationState === "sitting") {
-            activeCharacter.position = Qt.vector3d(0, -0.42, 0)
-            activeCharacter.eulerRotation = Qt.vector3d(0, 0, 8)
-            activeCharacter.scale = Qt.vector3d(0.82, 0.70, 0.82)
+            activeCharacter.position = Qt.vector3d(0, -0.18, 0)
+            activeCharacter.eulerRotation = Qt.vector3d(0, 0, 0)
+            activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            if (sceneRoot.useBalsamComponent) {
+                character.leftLegPivotNode.eulerRotation = Qt.vector3d(45, 0, -12)
+                character.rightLegPivotNode.eulerRotation = Qt.vector3d(35, 0, 12)
+            }
         } else if (animationState === "sleeping") {
-            activeCharacter.position = Qt.vector3d(0, -1.28, 0)
+            activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
             activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            if (sceneRoot.useBalsamComponent) {
+                character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+            }
         } else if (animationState === "waking") {
-            activeCharacter.position = Qt.vector3d(0, -1.28, 0)
+            activeCharacter.position = Qt.vector3d(0, 0, 0)
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
             activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
+            if (sceneRoot.useBalsamComponent) {
+                character.leftLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+                character.rightLegPivotNode.eulerRotation = Qt.vector3d(0, 0, 0)
+            }
         }
     }
 
@@ -151,7 +163,7 @@ Rectangle {
             SequentialAnimation {
                 running: sceneRoot.animationState === "waking"
                 ParallelAnimation {
-                    NumberAnimation { target: activeCharacter; property: "position.y"; from: -1.28; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: activeCharacter; property: "position.y"; from: 0; to: 0; duration: 1100; easing.type: Easing.OutCubic }
                     NumberAnimation { target: activeCharacter; property: "eulerRotation.z"; from: 82; to: 0; duration: 1100; easing.type: Easing.OutCubic }
                 }
                 ScriptAction { script: sceneRoot.animationState = "idle" }
