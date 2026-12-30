@@ -80,3 +80,12 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Environment:** Blender 5.3.1 was installed through the approved Windows package manager and verified by running its background Python export. Qt Quick 3D imports successfully in the project Python 3.14 environment.
 - **Validation:** The exported GLB was loaded with Qt Quick 3D `RuntimeLoader` (`loaded`) in a native render session with zero QML errors.
 - **Consequences:** Blender remains the source asset workflow; GLB is the runtime interchange format. Phase 2 is complete, and animation work proceeds separately under Phase 3.
+
+---
+
+## TD-008 — Balsam QML Component Pipeline for Part-Level Animation
+- **Date:** 2026-12-30
+- **Decision:** Keep GLB as the editable interchange/source artifact, but use Qt's Balsam asset conditioning tool to generate a QML component and `.mesh` assets for part-level Phase 3 animation.
+- **Reason:** Qt Quick 3D `RuntimeLoader` is suitable for runtime GLB loading but does not expose imported animation playback in its documented API. Balsam generates QML `Model` nodes that can be grouped under pivots and animated with Qt Quick properties.
+- **Validation:** Running the installed `.venv/Lib/site-packages/PySide6/balsam.exe` on the current GLB generated `Shubh_companion.qml` (683 lines) and 60 mesh files in gitignored `data/quick3d_test/`. No generated test output is tracked.
+- **Consequences:** The next Phase 3 task must make conversion reproducible, track only required generated runtime assets under `src/companion/ui/`, and verify the QML component before replacing the existing RuntimeLoader path. Preserve the current GLB loader until the alternate path is proven.

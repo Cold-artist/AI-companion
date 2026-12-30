@@ -9,10 +9,9 @@
 
 ## Last Completed Task
 
-- Added a QML 3D mouth overlay: the mouth opens during Talking and remains a small smile in other states.
-- Verified Talking/Listening transitions; Qt Quick 3D widget reports `Ready`, the GLB reports `loaded`, and QML errors are empty.
-- Ran `python -m unittest discover -s tests -v`: all 6 tests passed.
-- Updated this file for the next agent. This handoff update still needs a commit and push.
+- Investigated how to implement a real limb walk cycle. Qt Quick 3D `RuntimeLoader` loads GLB content but does not expose imported animation playback in its documented API.
+- Verified the installed Balsam tool converts the GLB to a QML component with named part-level `Model` objects (683-line QML plus 60 mesh files). The experiment is only in gitignored `data/quick3d_test/`.
+- This establishes Balsam-generated QML as the next rig/animation route; no temporary conversion output is tracked.
 
 ## Current Implementation
 
@@ -33,7 +32,7 @@
 
 ## Exact Next Task
 
-Continue Phase 3 only. Inspect whether the current segmented GLB nodes can be rigged and animated in Blender, then create a simple armature and one real walk-cycle animation. Verify export and Qt Quick 3D playback before replacing the current root-level Walking motion. Preserve existing states and drag movement. If the current model structure makes rigging unreliable, first restructure the Blender source into named limb meshes and document that intermediate step. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Create a reproducible Balsam conversion step for `assets/character/shubh_companion.glb`, bring the generated QML component and required `.mesh` assets into the app (not `data/`), and group the named leg/arm models under pivot nodes. Then implement and verify a real walk-cycle animation. Preserve the current RuntimeLoader fallback, other animation states, and drag movement until the generated component is proven stable. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
@@ -41,6 +40,7 @@ Continue Phase 3 only. Inspect whether the current segmented GLB nodes can be ri
 - Native app `main.py --smoke-test` — exit 0.
 - Qt Quick 3D state sequence (walking, sitting, sleeping, waking, listening, talking, idle) — model loaded, no QML errors.
 - Talking/Listening facial transition — model loaded, no QML errors.
+- Balsam CLI conversion of the GLB — generated a QML component and 60 mesh assets under ignored `data/quick3d_test/`.
 - Drag pointer-delta check — host window position updated by expected delta.
 
 ## Dependencies and Environment
