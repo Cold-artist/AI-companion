@@ -18,6 +18,7 @@
 - Added lower-arm and raised-wave-arm pivots; the lower arm swings opposite its leg while the raised wave arm gets a restrained counter-swing.
 - Added Neutral/Happy/Concerned/Curious expression selector; the Balsam converter now groups both eyebrows under pivots and QML adjusts their angles/height.
 - Added Sleepy expression; generated eye pivots scale the eyes for Sleepy, Concerned, and Happy while brow pivots provide the primary visible change.
+- Added an automatic neutral-idle blink loop (brief eye close/open) that pauses whenever another animation or expression is selected.
 - Native expression/state check (`Happy` → `Curious` → Talking) reports `Ready`/`loaded` with zero QML errors.
 - Native Sleepy/Curious expression check reports `Ready`/`loaded`, zero QML errors; app smoke test and all 6 tests pass.
 - Refined Sitting into a lower, legs-forward/spread pose using existing hip pivots; adjusted Sleeping to stay fully within the preview and verified Waking returns upright.
@@ -45,7 +46,7 @@
 
 ## Exact Next Task
 
-Continue Phase 3 only. Refine Sitting into a more convincing seated pose and visually inspect/refine the new eye/brow expressions behind the sunglasses. Keep Sleeping/Waking within the preview and preserve all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Improve the seated pose next. The automatic blink QML loop loads without errors, but its effect is subtle behind the sunglasses and still needs visual refinement. Preserve Sleep/Waking framing, all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 

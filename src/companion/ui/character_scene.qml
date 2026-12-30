@@ -79,6 +79,22 @@ Rectangle {
         character.rightEyePivotNode.scale = Qt.vector3d(1, eyeHeight, 1)
     }
 
+    SequentialAnimation {
+        running: sceneRoot.useBalsamComponent
+            && sceneRoot.animationState === "idle"
+            && sceneRoot.expressionState === "neutral"
+        loops: Animation.Infinite
+        PauseAnimation { duration: 3600 }
+        ParallelAnimation {
+            Vector3dAnimation { target: character.leftEyePivotNode; property: "scale"; from: Qt.vector3d(1, 1, 1); to: Qt.vector3d(1, 0.12, 1); duration: 85; easing.type: Easing.InOutQuad }
+            Vector3dAnimation { target: character.rightEyePivotNode; property: "scale"; from: Qt.vector3d(1, 1, 1); to: Qt.vector3d(1, 0.12, 1); duration: 85; easing.type: Easing.InOutQuad }
+        }
+        ParallelAnimation {
+            Vector3dAnimation { target: character.leftEyePivotNode; property: "scale"; from: Qt.vector3d(1, 0.12, 1); to: Qt.vector3d(1, 1, 1); duration: 105; easing.type: Easing.OutQuad }
+            Vector3dAnimation { target: character.rightEyePivotNode; property: "scale"; from: Qt.vector3d(1, 0.12, 1); to: Qt.vector3d(1, 1, 1); duration: 105; easing.type: Easing.OutQuad }
+        }
+    }
+
     Behavior on x { NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }
     Behavior on y { NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }
 

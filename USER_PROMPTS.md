@@ -193,6 +193,8 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 
 ---
 
+---
+
 ## Entry 18 — 2026-12-30 (Build the Next Animation Step)
 
 **User Prompt (verbatim):**
@@ -253,3 +255,12 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > nice next step
 
 **Requirement:** Continue the next focused Phase 3 task.
+
+---
+
+## Entry 25 — 2026-12-30 (Add Natural Eye Motion)
+
+**User Prompt (verbatim):**
+> next step man
+
+**Requirement:** Continue the next focused Phase 3 animation task.
