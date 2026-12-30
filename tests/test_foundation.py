@@ -787,5 +787,188 @@ class TestPhase10OnlineIntelligence(unittest.TestCase):
             )
 
 
+
+class TestPhase11Automation(unittest.TestCase):
+    """Unit tests for the Computer Automation module (no app launches)."""
+
+    def test_imports_cleanly(self) -> None:
+        from companion.modules.automation import (
+            AutomationManager, calculate, search_files, create_folder,
+            open_folder, open_url, delete_file, fill_form, close_app,
+        )
+        self.assertTrue(callable(AutomationManager))
+        self.assertTrue(callable(calculate))
+        self.assertTrue(callable(search_files))
+        self.assertTrue(callable(create_folder))
+        self.assertTrue(callable(open_folder))
+        self.assertTrue(callable(open_url))
+        self.assertTrue(callable(delete_file))
+        self.assertTrue(callable(fill_form))
+        self.assertTrue(callable(close_app))
+
+    def test_calculate_basic(self) -> None:
+        from companion.modules.automation import calculate
+        self.assertEqual(calculate("2 + 2 * 3"), 8)
+        self.assertEqual(calculate("(10 + 5) / 3"), 5)
+        self.assertEqual(calculate("2^3"), 8)
+        self.assertAlmostEqual(calculate("sqrt(16)"), 4.0)
+
+    def test_calculate_rejects_unsafe(self) -> None:
+        from companion.modules.automation import calculate
+        with self.assertRaises(ValueError):
+            calculate("__import__('os').system('echo hi')")
+        with self.assertRaises(ValueError):
+            calculate("open('file.txt')")
+        with self.assertRaises(ValueError):
+            calculate("")
+
+    def test_search_files_in_temp_dir(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from companion.modules.automation import search_files
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "nested"
+            p.mkdir()
+            (p / "my_report.txt").write_text("hi", encoding="utf-8")
+            (p / "other.log").write_text("x", encoding="utf-8")
+            results = search_files("report", roots=[Path(tmp)])
+            self.assertEqual(len(results), 1)
+            self.assertTrue(results[0].endswith("my_report.txt"))
+            self.assertEqual(search_files("zzz", roots=[Path(tmp)]), [])
+            with self.assertRaises(ValueError):
+                search_files("   ")
+
+    def test_create_folder_and_open_folder_errors(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from companion.modules.automation import create_folder, open_folder
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "new_folder"
+            msg = create_folder(target)
+            self.assertTrue(target.is_dir())
+            self.assertIn("Created", msg)
+            self.assertIn("already exists", create_folder(target))
+            with self.assertRaises(ValueError):
+                open_folder(Path(tmp) / "missing")
+
+    def test_open_url_validation_and_open(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import open_url
+        with self.assertRaises(ValueError):
+            open_url("ftp://example.com/file")
+        opened: list = []
+        orig = _auto.webbrowser.open
+        _auto.webbrowser.open = lambda u: opened.append(u) or True
+        try:
+            msg = open_url("example.com")
+        finally:
+            _auto.webbrowser.open = orig
+        self.assertEqual(opened, ["https://example.com"])
+        self.assertIn("Opened", msg)
+
+    def test_open_app_unknown_raises(self) -> None:
+        from companion.modules.automation import open_app
+        with self.assertRaises(ValueError):
+            open_app("definitely-not-an-app-xyz-123")
+
+    def test_requires_confirmation_flags(self) -> None:
+        from companion.modules.automation import AutomationManager
+        self.assertTrue(AutomationManager.requires_confirmation("delete_file"))
+        self.assertTrue(AutomationManager.requires_confirmation("type_text"))
+        self.assertTrue(AutomationManager.requires_confirmation("form_submit"))
+        self.assertFalse(AutomationManager.requires_confirmation("open_app"))
+        self.assertFalse(AutomationManager.requires_confirmation("search_files"))
+
+    def test_execute_calculate(self) -> None:
+        from companion.modules.automation import AutomationManager
+        a = AutomationManager()
+        handled, reply = a.execute("calculate 6 * 7")
+        self.assertTrue(handled)
+        self.assertIn("42", reply)
+
+    def test_execute_not_automation(self) -> None:
+        from companion.modules.automation import AutomationManager
+        a = AutomationManager()
+        handled, reply = a.execute("explain Python loops")
+        self.assertFalse(handled)
+        self.assertEqual(reply, "")
+
+    def test_execute_search_files_with_config_roots(self) -> None:
+        import tempfile, json
+        from pathlib import Path
+        from companion.config import ConfigManager
+        from companion.modules.automation import AutomationManager
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "notes.txt").write_text("x", encoding="utf-8")
+            cfgp = Path(tmp) / "cfg.json"
+            cfgp.write_text(json.dumps({"automation": {"search_roots": [tmp]}}))
+            cfg = ConfigManager(user_path=cfgp)
+            a = AutomationManager(cfg)
+            handled, reply = a.execute("search files for notes")
+        self.assertTrue(handled)
+        self.assertIn("notes.txt", reply)
+
+    def test_delete_file_requires_confirmation(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from companion.modules.automation import AutomationManager
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "old.txt"
+            target.write_text("bye", encoding="utf-8")
+            a = AutomationManager()
+            handled, reply = a.execute(f"delete file {target}")
+            self.assertTrue(handled)
+            self.assertIn("confirm", reply.lower())
+            self.assertIsNotNone(a.pending_description)
+            # Cancel — file stays
+            handled, reply = a.execute("no")
+            self.assertTrue(handled)
+            self.assertTrue(target.exists())
+            # Queue again and confirm with yes
+            a.execute(f"delete file {target}")
+            handled, reply = a.execute("yes")
+            self.assertTrue(handled)
+            self.assertFalse(target.exists())
+
+    def test_type_text_requires_confirmation(self) -> None:
+        from companion.modules.automation import AutomationManager
+        a = AutomationManager()
+        handled, reply = a.execute("type hello world")
+        self.assertTrue(handled)
+        self.assertIn("confirm", reply.lower())
+        self.assertIn("hello world", a.pending_description)
+        a.confirm(False)
+        self.assertIsNone(a.pending_description)
+
+    def test_close_app_requires_confirmation(self) -> None:
+        from companion.modules.automation import AutomationManager
+        a = AutomationManager()
+        handled, reply = a.execute("close notepad")
+        self.assertTrue(handled)
+        self.assertIn("confirm", reply.lower())
+        a.confirm(False)
+
+    def test_reminder_command(self) -> None:
+        from companion.modules.automation import AutomationManager
+        a = AutomationManager()
+        handled, reply = a.execute("remind me in 5 minutes to stretch")
+        try:
+            self.assertTrue(handled)
+            self.assertIn("Reminder set", reply)
+            self.assertEqual(len(a.reminders.reminders), 1)
+            self.assertEqual(a.reminders.reminders[0]["text"], "stretch")
+        finally:
+            a.reminders.stop()
+
+    def test_automation_config_defaults(self) -> None:
+        from companion.config import ConfigManager
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(user_path=Path(tmp) / "config.json")
+            self.assertTrue(cfg.get("automation.enabled"))
+            self.assertEqual(cfg.get("automation.max_file_results"), 20)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,3 +33,7 @@ pillow>=10.0,<14.0
 # Phase 10 — Online Intelligence (zero-budget, Apache 2.0)
 # playwright: browser automation using the installed Chrome (no browser download needed).
 playwright>=1.50,<2.0
+
+# Phase 11 — Computer Automation (zero-budget, BSD)
+# pyautogui: typing and mouse interaction on Windows.
+pyautogui>=0.9.54,<1.0

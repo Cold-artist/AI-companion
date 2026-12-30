@@ -168,3 +168,18 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Privacy:** memory/app context/screenshots are never sent with searches.
 - **Config:** `online.enabled`, `online.max_results` (5), `online.timeout_sec` (15), `online.browser_automation` (true), `online.search_engine_url`.
 - **Tests:** 12 new tests in `TestPhase10OnlineIntelligence`; 72/72 pass. Live search + summary and live Chrome automation verified.
+
+---
+
+## TD-016 — Phase 11 Computer Automation (implemented)
+- **Date:** 2026-12-30
+- **Module:** `src/companion/modules/automation.py`.
+- **Apps:** friendly-name map (`_APP_MAP`) to executables/URIs; launches via `os.startfile`, `shutil.which` + `subprocess.Popen`. `close_app` uses psutil terminate. Unknown apps raise a clear error.
+- **Files:** stdlib `os.walk` search over Desktop/Documents/Downloads/Pictures (or `automation.search_roots`), depth cap 5 and result cap from `automation.max_file_results` (20). Create/open folders and open projects (VS Code if present, else Explorer).
+- **Browser:** `open_url` (http/https only, validated) via default browser; `fill_form` via Playwright with installed Chrome; submitting requires caller-confirmed `submit=True`.
+- **Safe calculator:** AST-based evaluator with whitelisted ops/functions; rejects imports/calls outside the list and caps exponents.
+- **Input:** PyAutoGUI 0.9.54 (BSD) for `type_text` and `mouse_click`, imported lazily.
+- **Permissions:** automatic actions = open app/folder/project/url, search files, create folder, calculate. Confirmation required = close app, delete file, type text, mouse click, form submit. `AutomationManager.execute()` stores a pending action; `confirm(True/False)` runs or cancels it; chat accepts `yes`/`no` replies.
+- **Routing:** `AutomationManager.execute(text)` returns `(handled, reply)`; chat panel checks it before online/AI routing. Context menu adds "Open application" and "Search files" input dialogs.
+- **Reminders:** simple `ReminderManager` with timer threads; fires into chat via callback.
+- **Tests:** 16 new tests in `TestPhase11Automation`; 88/88 pass. GUI menu/dialog wiring not visually checked.

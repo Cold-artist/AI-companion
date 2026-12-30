@@ -52,6 +52,11 @@
     "browser_automation": true,
     "search_engine_url": "https://html.duckduckgo.com/html/"
   },
+  "automation": {
+    "enabled": true,
+    "search_roots": [],
+    "max_file_results": 20
+  },
   "logging": {
     "level": "INFO",
     "file": "logs/companion.log",

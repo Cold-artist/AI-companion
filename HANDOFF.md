@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After Phase 10 completion — Online Intelligence
-**Next agent starts here:** Phase 11 — Computer Automation (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
+**Last updated:** After Phase 11 completion — Computer Automation
+**Next agent starts here:** Phase 12 — Behaviour Engine (wait for user approval first per PRD/AGENT_INSTRUCTIONS §5)
 
 ---
 
@@ -19,8 +19,8 @@
 | 8 | Application Awareness | ✅ Complete |
 | 9 | Screen Awareness | ✅ Complete |
 | 10 | Online Intelligence | ✅ Complete |
-| 11 | Computer Automation | 🔲 Next |
-| 12 | Behaviour Engine | 🔲 Pending |
+| 11 | Computer Automation | ✅ Complete |
+| 12 | Behaviour Engine | 🔲 Next |
 | 13 | Optimisation & Stability | 🔲 Pending |
 
 ---
@@ -31,12 +31,13 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 - **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip.
 - **System tray** — hide/show, open chat, exit.
-- **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, hide, exit.
+- **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, **Open application**, **Search files**, hide, exit.
 - **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
 - **Voice** — "hey shubh" wake word, push-to-talk mic, TTS toggle (piper-tts).
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
+- **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
 - **Online intelligence (Phase 10)** — detects internet availability; searches DuckDuckGo HTML (no API key); optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
 
 ---
@@ -74,21 +75,21 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 ---
 
-## Exact Next Task — Phase 11: Computer Automation
+## Exact Next Task — Phase 12: Behaviour Engine
 
-### PRD objectives (§16 Phase 11)
-1. Application launching.
-2. File searching.
-3. Basic file operations.
-4. Browser navigation.
-5. Form interaction.
-6. Permission management.
+### PRD objectives (§16 Phase 12)
+1. Mood management.
+2. Idle behaviour.
+3. Greetings.
+4. Autonomous reactions.
+5. Break reminders.
+6. Activity-based behaviour.
 
 ### Notes for next agent
-- Preferred stack: `os.startfile`/`subprocess`, Windows APIs, PyAutoGUI (free), Playwright (already installed).
-- PRD §10 permission table: open apps / search files / read documents / basic calculations are automatic; typing into apps and destructive actions need user permission.
-- Never perform destructive actions without explicit confirmation.
-- Ask for user approval before starting Phase 11 (phase gate rule).
+- Character states already exist in QML: idle/walking/sitting/sleeping/waking/listening/talking and expressions neutral/happy/concerned/curious/sleepy.
+- Activity context is available from `AppAwareness`; long working sessions should trigger break reminders.
+- Autonomous interactions must be configurable and not annoying (PRD §11.3).
+- Ask for user approval before starting Phase 12 (phase gate rule).
 
 ---
 
@@ -106,7 +107,7 @@ AI companion/
 ├── config/default_config.json               Default config
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
-│   ├── app.py                               Main window, tray, Phase 4-10 wiring
+│   ├── app.py                               Main window, tray, Phase 4-11 wiring
 │   ├── character_view.py                    Qt Quick 3D widget + drag
 │   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
 │   ├── config.py                            Config load/save/merge
@@ -116,11 +117,12 @@ AI companion/
 │   └── modules/
 │       ├── ai_brain.py                      Ollama client, model selection, context
 │       ├── app_awareness.py                 Foreground app detection (Phase 8)
+│       ├── automation.py                    Computer automation (Phase 11)
 │       ├── memory_engine.py                 SQLite memory store (Phase 7)
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 72 tests (Phases 1-10, all pass)
+├── tests/test_foundation.py                 88 tests (Phases 1-11, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -156,6 +158,7 @@ AI companion/
 | mss | 10.2.0 | Screen capture (Phase 9) |
 | pillow | 13.0.0 | Image encoding (Phase 9) |
 | playwright | 1.66.1 | Browser automation (Phase 10) |
+| pyautogui | 0.9.54 | Typing + mouse (Phase 11) |
 | greenlet | 3.5.6 | Playwright dependency |
 | requests | 2.34.2 | HTTP (pre-existing) |
 
@@ -164,9 +167,9 @@ AI companion/
 ## Rules for the Next Agent
 
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
-2. Wait for user approval, then start Phase 11 — Computer Automation. Do not skip phases.
+2. Wait for user approval, then start Phase 12 — Behaviour Engine. Do not skip phases.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 72 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 88 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -186,3 +189,4 @@ AI companion/
 | No memory management UI | Low | Phase 12 or chat panel addition. |
 | moondream sometimes returns empty text | Info | Module retries once with simpler prompt. |
 | DDG HTML parsing can break on markup changes | Info | Config allows another search URL. |
+| Automation GUI menu/dialogs not visually checked | Low | Unit tests + live checks only. |

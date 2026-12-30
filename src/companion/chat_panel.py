@@ -123,6 +123,7 @@ class ChatPanel(QWidget):
         voice=None,
         screen=None,
         researcher=None,
+        automation=None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -130,6 +131,7 @@ class ChatPanel(QWidget):
         self._voice = voice         # VoiceEngine | None
         self._screen = screen       # ScreenAwareness | None
         self._researcher = researcher  # OnlineResearcher | None
+        self._automation = automation  # AutomationManager | None
         self._tts_enabled = True    # user toggle
         self._bridge = _ResponseBridge()
         self._bridge.response_ready.connect(self._on_response)
@@ -291,6 +293,14 @@ class ChatPanel(QWidget):
             self._add_bubble(text, "user")
             self.analyse_screen(text)
             return
+        # Route permitted computer automation commands (Phase 11)
+        if self._automation is not None:
+            handled, reply = self._automation.execute(text)
+            if handled:
+                self._add_bubble(text, "user")
+                self._add_bubble(reply, "assistant")
+                self._speak_if_enabled(reply)
+                return
         # Recognise online requests and route them to web research
         if self._researcher is not None and self._is_online_request(text):
             self._add_bubble(text, "user")
@@ -389,6 +399,19 @@ class ChatPanel(QWidget):
     def _refresh_screen_status(self) -> None:
         if self._screen is not None:
             self._screen_status_label.setText(self._screen.status_text())
+
+    def submit_text(self, text: str) -> None:
+        """Programmatically send text through the normal routing path."""
+        self._input.setText(text)
+        self._send()
+
+    def show_notice(self, text: str) -> None:
+        """Show a short assistant notice (safe from any thread)."""
+        self._bridge.screen_ready.emit(text, "")
+
+    def _speak_if_enabled(self, text: str) -> None:
+        if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
+            self._voice.speak(text[:600])
 
     # ------------------------------------------------------------------
     # Online research (Phase 10)

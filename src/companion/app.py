@@ -22,6 +22,7 @@ from companion.modules.ai_brain import AiBrain
 from companion.modules.app_awareness import AppAwareness
 from companion.modules.screen_awareness import ScreenAwareness
 from companion.modules.online_research import OnlineResearcher
+from companion.modules.automation import AutomationManager
 
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
@@ -456,12 +457,16 @@ def run_gui(
         # Phase 10 — Online Intelligence (web search + local summarisation)
         researcher = OnlineResearcher(config)
 
+        # Phase 11 — Computer Automation (apps, files, browser, permissions)
+        automation = AutomationManager(config)
+
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
 
         # Clean shutdown for memory + voice
         def _on_about_to_quit() -> None:
+            automation.reminders.stop()
             voice.stop()
             screen.stop()
             awareness.stop()
@@ -479,7 +484,13 @@ def run_gui(
         threading.Thread(target=_start_wakeword, daemon=True, name="ww-delay").start()
 
         from companion.chat_panel import ChatPanel
-        chat = ChatPanel(brain, voice=voice, screen=screen, researcher=researcher)
+        chat = ChatPanel(
+            brain, voice=voice, screen=screen, researcher=researcher,
+            automation=automation,
+        )
+
+        # Reminders appear in chat
+        automation.reminders.on_remind = chat.show_notice
 
         # Periodic screen analysis results (default OFF) feed the chat panel
         screen.on_periodic_analysis = lambda text, err: chat.show_screen_result(text, err)
@@ -533,6 +544,28 @@ def run_gui(
                     chat.search_online(query.strip())
 
             menu.addAction("Search the internet", _search_online_from_menu)
+
+            def _open_app_from_menu() -> None:
+                from PySide6.QtWidgets import QInputDialog
+                name, ok = QInputDialog.getText(
+                    window, "Open application", "Application name or path:"
+                )
+                if ok and name.strip():
+                    _open_chat()
+                    chat.submit_text(f"open {name.strip()}")
+
+            menu.addAction("Open application", _open_app_from_menu)
+
+            def _search_files_from_menu() -> None:
+                from PySide6.QtWidgets import QInputDialog
+                query, ok = QInputDialog.getText(
+                    window, "Search files", "File name contains:"
+                )
+                if ok and query.strip():
+                    _open_chat()
+                    chat.submit_text(f"search files for {query.strip()}")
+
+            menu.addAction("Search files", _search_files_from_menu)
 
             screen_toggle = QAction("Screen awareness", menu)
             screen_toggle.setCheckable(True)

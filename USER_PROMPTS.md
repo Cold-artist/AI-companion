@@ -209,3 +209,17 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Wired chat panel (online request routing, `search_online`, `online_ready` signal) and context menu ("Search the internet").
 - 72/72 tests pass. Live search + qwen summary + live Playwright Chrome check passed.
 - Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-015). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 36 — 2026-12-30 (Phase 11 — Computer Automation)
+
+**User Prompt (verbatim):** `sure go for it`
+
+**Requirement:** Continue to the next PRD phase (Phase 11 — Computer Automation).
+
+**Action:** Implemented Phase 11:
+- Added `automation.py` (open/close apps, file search, folders, projects, URLs, form fill, typing/mouse, safe calculator, reminders, permission confirmation flow).
+- Added `automation.*` config keys; added `pyautogui` to requirements.
+- Wired chat routing (including `yes`/`no` confirmations), context-menu "Open application" and "Search files", reminder notices.
+- 88/88 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-016). Committed and pushed to `origin/main`.

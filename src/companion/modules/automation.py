@@ -1,0 +1,647 @@
+"""Computer Automation — Phase 11.
+
+Responsibilities (PRD §10, Phase 11):
+- Open and close applications.
+- Search local files.
+- Open and create folders.
+- Open projects.
+- Open URLs and navigate the browser.
+- Fill web forms (submit needs explicit confirmation).
+- Type text / basic mouse actions (need user confirmation).
+- Safe arithmetic calculations.
+- Simple reminders.
+- Permission management: automatic vs. confirmation-required actions.
+
+Design decisions (TD-016):
+- App launching: registered Windows apps via os.startfile / shutil.which,
+  falling back to subprocess.Popen. No shell strings from user input.
+- File search: stdlib os.walk over user folders (Desktop, Documents,
+  Downloads, Pictures) or configured roots; bounded depth and results.
+- Calculations: ast-based safe evaluator (no eval of arbitrary code).
+- Typing/mouse: PyAutoGUI (BSD, free), imported lazily.
+- Forms/browser: Playwright with installed Chrome.
+- Confirmation: destructive or externally consequential actions
+  (delete, type into app, form submit, mouse clicks) require explicit
+  confirmation. AutomationManager.execute() stores a pending action and
+  confirm(True/False) runs or cancels it.
+"""
+
+from __future__ import annotations
+
+import ast
+import logging
+import math
+import operator
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.parse
+import webbrowser
+from pathlib import Path
+from typing import Callable
+
+logger = logging.getLogger("companion.automation")
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+AUTOMATIC = "automatic"
+CONFIRM = "confirm"
+
+# Operations that never need confirmation
+AUTO_ACTIONS = {
+    "open_app", "search_files", "open_folder", "create_folder",
+    "open_project", "open_url", "calculate",
+}
+# Operations that always need explicit confirmation
+CONFIRM_ACTIONS = {
+    "close_app", "delete_file", "type_text", "mouse_click", "form_submit",
+    "send_email",
+}
+
+# Friendly app names → Windows commands / executables
+_APP_MAP: dict[str, list[str]] = {
+    "notepad": ["notepad.exe"],
+    "calculator": ["calc.exe"],
+    "calc": ["calc.exe"],
+    "paint": ["mspaint.exe"],
+    "cmd": ["cmd.exe"],
+    "command prompt": ["cmd.exe"],
+    "powershell": ["powershell.exe"],
+    "terminal": ["wt.exe", "cmd.exe"],
+    "windows terminal": ["wt.exe", "cmd.exe"],
+    "explorer": ["explorer.exe"],
+    "file explorer": ["explorer.exe"],
+    "settings": ["ms-settings:"],
+    "vscode": ["code.cmd", "code", "C:\\Program Files\\Microsoft VS Code\\Code.exe"],
+    "vs code": ["code.cmd", "code", "C:\\Program Files\\Microsoft VS Code\\Code.exe"],
+    "visual studio code": ["code.cmd", "code", "C:\\Program Files\\Microsoft VS Code\\Code.exe"],
+    "chrome": ["chrome.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+               "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"],
+    "google chrome": ["chrome.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"],
+    "edge": ["msedge.exe", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"],
+    "microsoft edge": ["msedge.exe", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"],
+    "firefox": ["firefox.exe"],
+    "word": ["winword.exe"],
+    "excel": ["excel.exe"],
+    "spotify": ["spotify.exe"],
+    "whatsapp": ["whatsapp.exe"],
+    "discord": ["discord.exe"],
+    "steam": ["steam.exe"],
+    "task manager": ["taskmgr.exe"],
+    "snipping tool": ["snippingtool.exe"],
+}
+
+# Safe math names for the calculator
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+_SAFE_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_SAFE_FUNCS = {
+    "sqrt": math.sqrt, "abs": abs, "round": round,
+    "sin": math.sin, "cos": math.cos, "tan": math.tan,
+    "log": math.log, "log10": math.log10, "exp": math.exp,
+    "floor": math.floor, "ceil": math.ceil,
+}
+_SAFE_CONSTS = {"pi": math.pi, "e": math.e}
+
+
+# ---------------------------------------------------------------------------
+# Safe calculator
+# ---------------------------------------------------------------------------
+
+def calculate(expression: str) -> float | int:
+    """Safely evaluate a basic arithmetic expression.
+
+    Supports numbers, + - * / // % **, parentheses, and a few math functions.
+    Raises ValueError on invalid or unsafe input.
+    """
+    expr = (expression or "").strip().replace("^", "**")
+    expr = expr.replace("×", "*").replace("÷", "/")
+    if not expr:
+        raise ValueError("Empty expression.")
+    if len(expr) > 200:
+        raise ValueError("Expression is too long.")
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError(f"Invalid expression: {exc}") from exc
+
+    def _eval(node):
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+            left = _eval(node.left)
+            right = _eval(node.right)
+            # Cap huge powers to avoid freezing the app
+            if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+                raise ValueError("Exponent is too large.")
+            return _SAFE_BINOPS[type(node.op)](left, right)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY:
+            return _SAFE_UNARY[type(node.op)](_eval(node.operand))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            fn = _SAFE_FUNCS.get(node.func.id)
+            if fn is None or node.keywords:
+                raise ValueError("Unsupported function.")
+            return fn(*[_eval(a) for a in node.args])
+        if isinstance(node, ast.Name) and node.id in _SAFE_CONSTS:
+            return _SAFE_CONSTS[node.id]
+        raise ValueError("Unsupported expression.")
+
+    result = _eval(tree)
+    if isinstance(result, float) and result.is_integer():
+        return int(result)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Low-level actions
+# ---------------------------------------------------------------------------
+
+def _user_home() -> Path:
+    return Path.home()
+
+
+def default_search_roots() -> list[Path]:
+    home = _user_home()
+    candidates = [home / "Desktop", home / "Documents", home / "Downloads", home / "Pictures"]
+    return [p for p in candidates if p.is_dir()]
+
+
+def open_app(name: str) -> str:
+    """Launch an application by friendly name, executable name, or path."""
+    key = (name or "").strip().lower()
+    if not key:
+        raise ValueError("No application name given.")
+    candidates = _APP_MAP.get(key, [key])
+
+    for cmd in candidates:
+        # URI handlers like ms-settings:
+        if cmd.endswith(":") and ":" in cmd and not re.match(r"^[A-Za-z]:\\", cmd):
+            try:
+                os.startfile(cmd)  # type: ignore[attr-defined]
+                return f"Opened {name}."
+            except OSError:
+                continue
+        # Existing file path (exe, lnk, folder, document)
+        p = Path(cmd)
+        if p.exists():
+            try:
+                os.startfile(str(p))  # type: ignore[attr-defined]
+                return f"Opened {name}."
+            except OSError:
+                continue
+        found = shutil.which(cmd)
+        if found:
+            subprocess.Popen([found], close_fds=True)
+            return f"Opened {name}."
+    raise ValueError(
+        f"Could not find or open '{name}'. Try the full path or a supported app name."
+    )
+
+
+def close_app(name: str) -> str:
+    """Terminate processes matching a name using psutil."""
+    key = (name or "").strip().lower()
+    if not key:
+        raise ValueError("No application name given.")
+    try:
+        import psutil
+    except ImportError as exc:
+        raise ValueError("psutil is not available.") from exc
+
+    terminated = 0
+    for proc in psutil.process_iter(["name"]):
+        try:
+            pname = (proc.info.get("name") or "").lower()
+            stem = pname.rsplit(".", 1)[0]
+            if key in pname or key == stem:
+                proc.terminate()
+                terminated += 1
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    if terminated == 0:
+        raise ValueError(f"No running application matched '{name}'.")
+    return f"Closed {terminated} process(es) matching '{name}'."
+
+
+def search_files(
+    query: str,
+    roots: list[Path] | None = None,
+    max_results: int = 20,
+    max_depth: int = 5,
+) -> list[str]:
+    """Search user folders for files whose name contains *query*."""
+    q = (query or "").strip().lower()
+    if not q:
+        raise ValueError("No search text given.")
+    search_roots = roots if roots else default_search_roots()
+    results: list[str] = []
+    for root in search_roots:
+        root = Path(root)
+        if not root.is_dir():
+            continue
+        base_depth = len(root.parts)
+        for dirpath, dirnames, filenames in os.walk(root):
+            try:
+                depth = len(Path(dirpath).parts) - base_depth
+            except Exception:
+                depth = 0
+            if depth >= max_depth:
+                dirnames[:] = []
+            # Skip hidden and system folders
+            dirnames[:] = [
+                d for d in dirnames
+                if not d.startswith((".", "$", "node_modules", "__pycache__"))
+            ]
+            for fname in filenames:
+                if q in fname.lower():
+                    results.append(str(Path(dirpath) / fname))
+                    if len(results) >= max_results:
+                        return results
+    return results
+
+
+def open_folder(path: str | Path) -> str:
+    p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+    if not p.exists() or not p.is_dir():
+        raise ValueError(f"Folder not found: {p}")
+    os.startfile(str(p))  # type: ignore[attr-defined]
+    return f"Opened folder {p}."
+
+
+def create_folder(path: str | Path) -> str:
+    p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+    if p.exists():
+        if p.is_dir():
+            return f"Folder already exists: {p}"
+        raise ValueError(f"A file already exists at {p}")
+    p.mkdir(parents=True, exist_ok=True)
+    return f"Created folder {p}."
+
+
+def open_project(path: str | Path) -> str:
+    p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+    if not p.exists() or not p.is_dir():
+        raise ValueError(f"Project folder not found: {p}")
+    # Prefer VS Code if available
+    for candidate in ("code.cmd", "code"):
+        if shutil.which(candidate):
+            try:
+                subprocess.Popen([candidate, str(p)], close_fds=True)
+                return f"Opened project {p} in VS Code."
+            except OSError:
+                pass
+    os.startfile(str(p))  # type: ignore[attr-defined]
+    return f"Opened project folder {p}."
+
+
+def open_url(url: str) -> str:
+    u = (url or "").strip()
+    if not u:
+        raise ValueError("No URL given.")
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", u):
+        if not re.match(r"^https?://", u, re.IGNORECASE):
+            raise ValueError(f"Unsupported URL scheme: {url}")
+    else:
+        u = "https://" + u
+    parsed = urllib.parse.urlparse(u)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Invalid URL: {url}")
+    webbrowser.open(u)
+    return f"Opened {u} in the browser."
+
+
+def delete_file(path: str | Path) -> str:
+    p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+    if not p.exists():
+        raise ValueError(f"Path not found: {p}")
+    if p.is_dir():
+        raise ValueError("Refusing to delete a folder; only files can be deleted.")
+    p.unlink()
+    return f"Deleted file {p}."
+
+
+def type_text(text: str, interval: float = 0.02) -> str:
+    """Type text into the active application using PyAutoGUI."""
+    try:
+        import pyautogui
+    except Exception as exc:
+        raise ValueError(f"PyAutoGUI is not available: {exc}") from exc
+    pyautogui.write(text, interval=interval)
+    return f"Typed {len(text)} characters."
+
+
+def mouse_click(x: int, y: int, button: str = "left") -> str:
+    try:
+        import pyautogui
+    except Exception as exc:
+        raise ValueError(f"PyAutoGUI is not available: {exc}") from exc
+    pyautogui.click(x=x, y=y, button=button)
+    return f"Clicked at ({x}, {y})."
+
+
+# ---------------------------------------------------------------------------
+# Browser form interaction (Playwright)
+# ---------------------------------------------------------------------------
+
+def fill_form(
+    url: str,
+    fields: dict[str, str],
+    *,
+    submit: bool = False,
+    submit_selector: str | None = None,
+    headless: bool = False,
+) -> str:
+    """Open a URL in Chrome and fill form fields by selector.
+
+    Submitting requires the caller to have obtained user confirmation and
+    pass submit=True. Returns a short status string.
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as exc:
+        raise ValueError(f"Playwright is not available: {exc}") from exc
+
+    filled = 0
+    with sync_playwright() as p:
+        browser = None
+        try:
+            browser = p.chromium.launch(channel="chrome", headless=headless)
+        except Exception:
+            browser = p.chromium.launch(headless=headless)
+        page = browser.new_page()
+        page.goto(url, timeout=30_000, wait_until="domcontentloaded")
+        for selector, value in fields.items():
+            page.fill(selector, str(value))
+            filled += 1
+        if submit:
+            if submit_selector:
+                page.click(submit_selector)
+            else:
+                page.keyboard.press("Enter")
+            page.wait_for_timeout(1500)
+        browser.close()
+    return f"Filled {filled} field(s) on {url}" + (" and submitted." if submit else ".")
+
+
+# ---------------------------------------------------------------------------
+# Simple reminders
+# ---------------------------------------------------------------------------
+
+class ReminderManager:
+    """In-memory reminder timer with optional callback."""
+
+    def __init__(self) -> None:
+        self._timers: list[threading.Timer] = []
+        self.reminders: list[dict] = []
+        self.on_remind: Callable[[str], None] | None = None
+
+    def add(self, text: str, minutes: float) -> dict:
+        if not text.strip():
+            raise ValueError("Empty reminder text.")
+        if minutes <= 0:
+            raise ValueError("Reminder time must be positive.")
+        entry = {"text": text.strip(), "due": time.time() + minutes * 60}
+        self.reminders.append(entry)
+
+        def _fire() -> None:
+            if self.on_remind:
+                try:
+                    self.on_remind(text.strip())
+                except Exception as exc:
+                    logger.warning("Reminder callback error: %s", exc)
+
+        t = threading.Timer(minutes * 60, _fire)
+        t.daemon = True
+        t.start()
+        self._timers.append(t)
+        return entry
+
+    def stop(self) -> None:
+        for t in self._timers:
+            t.cancel()
+        self._timers.clear()
+
+
+# ---------------------------------------------------------------------------
+# AutomationManager — routing + permission management
+# ---------------------------------------------------------------------------
+
+class AutomationManager:
+    """Runs permitted computer actions and asks for confirmation when needed.
+
+    Usage::
+
+        auto = AutomationManager(config)
+        handled, reply = auto.execute("open notepad")
+        handled, reply = auto.execute("search files for report")
+        handled, reply = auto.confirm(True)   # run pending action
+    """
+
+    def __init__(self, config=None) -> None:
+        self._config = config
+        self._enabled = bool(config.get("automation.enabled", True)) if config else True
+        self._max_results = int(config.get("automation.max_file_results", 20)) if config else 20
+        self._roots: list[Path] | None = None
+        if config is not None:
+            configured = config.get("automation.search_roots", []) or []
+            if configured:
+                self._roots = [
+                    Path(os.path.expandvars(os.path.expanduser(str(r))))
+                    for r in configured
+                ]
+        self.reminders = ReminderManager()
+        self._pending: tuple[str, Callable[[], str]] | None = None
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------------
+    # Permission helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def requires_confirmation(action: str) -> bool:
+        return action in CONFIRM_ACTIONS
+
+    @property
+    def pending_description(self) -> str | None:
+        return self._pending[0] if self._pending else None
+
+    def _queue_confirmation(self, description: str, fn: Callable[[], str]) -> str:
+        with self._lock:
+            self._pending = (description, fn)
+        return (
+            f"Please confirm: {description}\n"
+            "Reply 'yes' to continue or 'no' to cancel."
+        )
+
+    def confirm(self, yes: bool) -> str:
+        with self._lock:
+            pending = self._pending
+            self._pending = None
+        if pending is None:
+            return "There is nothing waiting for confirmation."
+        description, fn = pending
+        if not yes:
+            return f"Cancelled: {description}"
+        try:
+            return fn()
+        except Exception as exc:
+            logger.warning("Confirmed action failed: %s", exc)
+            return f"Action failed: {exc}"
+
+    # ------------------------------------------------------------------
+    # Command routing
+    # ------------------------------------------------------------------
+
+    def execute(self, text: str) -> tuple[bool, str]:
+        """Try to handle a natural-language automation command.
+
+        Returns (handled, reply). handled=False means it is not an automation
+        command, so the chat should send it to the AI/Ollama instead.
+        """
+        raw = (text or "").strip()
+        if not raw:
+            return False, ""
+        if not self._enabled:
+            return False, ""
+        low = raw.lower()
+
+        # Pending confirmation replies
+        if self._pending is not None:
+            if low in ("yes", "y", "confirm", "ok", "okay", "sure", "do it"):
+                return True, self.confirm(True)
+            if low in ("no", "n", "cancel", "stop", "abort"):
+                return True, self.confirm(False)
+
+        try:
+            # Calculate
+            m = re.match(r"^(?:calculate|calc|compute)\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("calculate", m.group(1)))
+            m = re.match(r"^what(?:'s| is)\s+([0-9eE+\-*/().%\s^×÷]+)\??$", raw)
+            if m and any(ch.isdigit() for ch in m.group(1)):
+                return True, self._reply(("calculate", m.group(1)))
+
+            # Search local files
+            m = re.match(
+                r"^(?:search(?:\s+for)?\s+files?(?:\s+for|\s+named)?|find\s+(?:a\s+)?file(?:\s+named)?)\s+(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                return True, self._reply(("search_files", m.group(1)))
+            m = re.match(r"^(?:search|find)\s+(.+?)\s+in\s+(?:my\s+)?(?:documents|desktop|downloads)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("search_files", m.group(1)))
+
+            # Create folder
+            m = re.match(r"^(?:create|make)\s+(?:a\s+)?(?:new\s+)?folder\s+(?:called\s+|named\s+)?(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("create_folder", m.group(1)))
+
+            # Open folder / project / url / app
+            m = re.match(r"^open\s+(?:the\s+)?(?:folder|directory)\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_folder", m.group(1)))
+            m = re.match(r"^open\s+(?:the\s+)?project\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_project", m.group(1)))
+            m = re.match(r"^open\s+(?:url\s+)?(https?://\S+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_url", m.group(1)))
+            m = re.match(r"^open\s+(?:the\s+)?(?:website|site|link)\s+(\S+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_url", m.group(1)))
+            m = re.match(r"^open\s+(?:the\s+)?(?:app|application|program)?\s*(.+)$", raw, re.IGNORECASE)
+            if m:
+                target = m.group(1).strip()
+                if target and not target.startswith("my "):
+                    return True, self._reply(("open_app", target))
+
+            # Close app (needs confirmation)
+            m = re.match(r"^(?:close|quit|kill)\s+(?:the\s+)?(?:app|application|program)?\s*(.+)$", raw, re.IGNORECASE)
+            if m and m.group(1).strip():
+                return True, self._reply(("close_app", m.group(1).strip()))
+
+            # Type text (needs confirmation)
+            m = re.match(r"^type\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("type_text", m.group(1)))
+
+            # Delete file (needs confirmation)
+            m = re.match(r"^(?:delete|remove)\s+(?:the\s+)?file\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("delete_file", m.group(1)))
+
+            # Reminder
+            m = re.match(r"^remind\s+me(?:\s+in\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?))\s+to\s+(.+)$", raw, re.IGNORECASE)
+            if m:
+                amount = float(m.group(1))
+                unit = m.group(2).lower()
+                minutes = amount * 60 if unit.startswith("h") else amount
+                return True, self._reply(("reminder", (m.group(3), minutes)))
+        except Exception as exc:
+            logger.exception("Automation command error: %s", exc)
+            return True, f"Automation failed: {exc}"
+
+        return False, ""
+
+    # ------------------------------------------------------------------
+    # Action dispatch
+    # ------------------------------------------------------------------
+
+    def _reply(self, action: tuple) -> str:
+        name = action[0]
+        arg = action[1]
+        try:
+            if name == "calculate":
+                return f"{arg.strip()} = {calculate(arg)}"
+            if name == "search_files":
+                results = search_files(arg, roots=self._roots, max_results=self._max_results)
+                if not results:
+                    return f"No files found matching '{arg}'."
+                return f"Found {len(results)} file(s):\n" + "\n".join(results)
+            if name == "create_folder":
+                return create_folder(arg)
+            if name == "open_folder":
+                return open_folder(arg)
+            if name == "open_project":
+                return open_project(arg)
+            if name == "open_url":
+                return open_url(arg)
+            if name == "open_app":
+                return open_app(arg)
+            if name == "close_app":
+                return self._queue_confirmation(
+                    f"close the application '{arg}'", lambda: close_app(arg)
+                )
+            if name == "type_text":
+                preview = arg if len(arg) <= 60 else arg[:57] + "..."
+                return self._queue_confirmation(
+                    f"type this text into the active application: \"{preview}\"",
+                    lambda: type_text(arg),
+                )
+            if name == "delete_file":
+                return self._queue_confirmation(
+                    f"delete the file '{arg}'", lambda: delete_file(arg)
+                )
+            if name == "reminder":
+                text, minutes = arg
+                self.reminders.add(text, minutes)
+                return f"Reminder set for {minutes:g} minute(s) from now: {text}"
+        except Exception as exc:
+            logger.warning("Automation action '%s' failed: %s", name, exc)
+            return f"Could not complete that: {exc}"
+        return "Unsupported action."
