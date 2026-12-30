@@ -106,6 +106,16 @@ def run_gui(
             )
             animation_layout.addWidget(animation_label)
             animation_layout.addWidget(animation_selector)
+            expression_label = QLabel("Facial expression")
+            expression_selector = QComboBox()
+            expression_selector.addItems(["Neutral", "Happy", "Concerned", "Curious"])
+            expression_selector.currentTextChanged.connect(
+                lambda expression: character_view.rootObject().setProperty("expressionState", expression.lower())
+                if character_view.rootObject() is not None
+                else None
+            )
+            animation_layout.addWidget(expression_label)
+            animation_layout.addWidget(expression_selector)
             layout.addWidget(animation_controls)
 
             ref_rel = config.get("character.reference_image", "")

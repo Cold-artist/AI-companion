@@ -8,6 +8,8 @@ Node {
     property alias rightLegPivotNode: rightLegPivot
     property alias lowerArmPivotNode: lowerArmPivot
     property alias raisedArmPivotNode: raisedArmPivot
+    property alias leftBrowPivotNode: leftBrowPivot
+    property alias rightBrowPivotNode: rightBrowPivot
 
     // Resources
     PrincipledMaterial {
@@ -145,25 +147,35 @@ Node {
                 white_sneaker_soles_material
             ]
         }
-        Model {
-            id: eyebrow
-            objectName: "eyebrow"
+        Node {
+            id: leftBrowPivot
+            objectName: "leftBrowPivot"
             position: Qt.vector3d(-0.15, 3.46, 0.29)
-            scale: Qt.vector3d(0.13, 0.045, 0.035)
-            source: "meshes/sphere_014_mesh.mesh"
-            materials: [
-                dark_wavy_hair_material
-            ]
+            Model {
+                id: eyebrow
+                objectName: "eyebrow"
+                position: Qt.vector3d(0, 0, 0)
+                scale: Qt.vector3d(0.13, 0.045, 0.035)
+                source: "meshes/sphere_014_mesh.mesh"
+                materials: [
+                    dark_wavy_hair_material
+                ]
+            }
         }
-        Model {
-            id: eyebrow_001
-            objectName: "eyebrow.001"
+        Node {
+            id: rightBrowPivot
+            objectName: "rightBrowPivot"
             position: Qt.vector3d(0.15, 3.46, 0.29)
-            scale: Qt.vector3d(0.13, 0.045, 0.035)
-            source: "meshes/sphere_018_mesh.mesh"
-            materials: [
-                dark_wavy_hair_material
-            ]
+            Model {
+                id: eyebrow_001
+                objectName: "eyebrow.001"
+                position: Qt.vector3d(0, 0, 0)
+                scale: Qt.vector3d(0.13, 0.045, 0.035)
+                source: "meshes/sphere_018_mesh.mesh"
+                materials: [
+                    dark_wavy_hair_material
+                ]
+            }
         }
         Model {
             id: face

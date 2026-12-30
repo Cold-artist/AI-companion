@@ -6,6 +6,7 @@ import "character_asset"
 Rectangle {
     id: sceneRoot
     property string animationState: "idle"
+    property string expressionState: "neutral"
     property bool useBalsamComponent: true
     property var activeCharacter: useBalsamComponent ? character : runtimeCharacter
     property string assetStatus: useBalsamComponent
@@ -40,6 +41,26 @@ Rectangle {
             activeCharacter.eulerRotation = Qt.vector3d(0, 0, 82)
             activeCharacter.scale = Qt.vector3d(0.82, 0.82, 0.82)
         }
+    }
+
+    onExpressionStateChanged: {
+        if (!sceneRoot.useBalsamComponent)
+            return
+        var leftAngle = 0
+        var rightAngle = 0
+        if (expressionState === "happy") {
+            leftAngle = -15
+            rightAngle = 15
+        } else if (expressionState === "concerned") {
+            leftAngle = 15
+            rightAngle = -15
+        } else if (expressionState === "curious") {
+            leftAngle = -18
+        }
+        character.leftBrowPivotNode.eulerRotation = Qt.vector3d(0, 0, leftAngle)
+        character.rightBrowPivotNode.eulerRotation = Qt.vector3d(0, 0, rightAngle)
+        character.leftBrowPivotNode.position = Qt.vector3d(-0.15, expressionState === "curious" ? 3.49 : 3.46, 0.29)
+        character.rightBrowPivotNode.position = Qt.vector3d(0.15, 3.46, 0.29)
     }
 
     Behavior on x { NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }
@@ -179,7 +200,7 @@ Rectangle {
     }
 
     Rectangle {
-        visible: sceneRoot.animationState !== "idle"
+        visible: sceneRoot.animationState !== "idle" || sceneRoot.expressionState !== "neutral"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 12
@@ -193,6 +214,8 @@ Rectangle {
             color: "white"
             font.pixelSize: 16
             text: {
+                if (sceneRoot.animationState === "idle" && sceneRoot.expressionState !== "neutral")
+                    return sceneRoot.expressionState.charAt(0).toUpperCase() + sceneRoot.expressionState.slice(1)
                 switch (sceneRoot.animationState) {
                 case "walking": return "Walking"
                 case "sitting": return "Sitting"
