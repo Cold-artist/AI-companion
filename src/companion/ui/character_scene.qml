@@ -6,10 +6,10 @@ import "character_asset"
 Rectangle {
     id: sceneRoot
     property string animationState: "idle"
-    property bool useBalsamComponent: false
+    property bool useBalsamComponent: true
     property var activeCharacter: useBalsamComponent ? character : runtimeCharacter
     property string assetStatus: useBalsamComponent
-        ? "balsam-component (visual review pending)"
+        ? "balsam-component loaded"
         : (runtimeCharacter.status === RuntimeLoader.Success
             ? "loaded"
             : (runtimeCharacter.status === RuntimeLoader.Error ? runtimeCharacter.errorString : "loading"))
