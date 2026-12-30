@@ -153,6 +153,8 @@ class ChatPanel(QWidget):
             self._voice.on_tts_end = lambda: self._bridge.tts_ended.emit()
             self._voice.on_error = lambda m: self._bridge.voice_error.emit(m)
             self._voice.on_listening_start = lambda: self._bridge.listening_started.emit()
+            # Wake word: bring the chat forward and show the listening state
+            self._voice.on_wake_word = lambda: self._bridge.listening_started.emit()
 
         self._setup_window()
         self._build_ui()
@@ -433,6 +435,23 @@ class ChatPanel(QWidget):
     # ------------------------------------------------------------------
 
     @staticmethod
+    def _clean_search_query(text: str) -> str:
+        """Turn a spoken/typed request into a clean web search query."""
+        import re
+        q = (text or "").strip()
+        q = re.sub(r"^(?:hey\s+shubh[,\s]+)", "", q, flags=re.IGNORECASE)
+        q = re.sub(
+            r"^(?:please\s+)?(?:can\s+you\s+)?(?:search(?:\s+the)?\s+(?:internet|web|online)?(?:\s+for)?|look\s+up|lookup|google|find)\s+",
+            "", q, flags=re.IGNORECASE,
+        )
+        q = re.sub(
+            r"\b(?:for\s+me|please|with\s+filters?|with\s+filter|for\s+filter)\b",
+            "", q, flags=re.IGNORECASE,
+        )
+        q = re.sub(r"\s+", " ", q).strip(" .,?!")
+        return q or (text or "").strip()
+
+    @staticmethod
     def _is_online_request(text: str) -> bool:
         """Return True when the user asks for current or web information."""
         t = text.lower().strip()
@@ -445,8 +464,15 @@ class ChatPanel(QWidget):
             "lookup",
             "google ",
             "browse the web",
+            "browse for",
             "search for",
             "find jobs",
+            "find a job",
+            "find me a job",
+            "job search",
+            "jobs for me",
+            "jobs in ",
+            "jobs near",
             "current jobs",
             "job openings",
             "latest news",
@@ -473,7 +499,7 @@ class ChatPanel(QWidget):
         self._status_label.setText("searching the internet…")
         self.animation_state_changed.emit("listening")
         self._researcher.research(
-            query,
+            self._clean_search_query(query),
             callback=lambda text, err: self._bridge.online_ready.emit(text, err or ""),
         )
 

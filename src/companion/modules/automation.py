@@ -96,6 +96,42 @@ _APP_MAP: dict[str, list[str]] = {
     "snipping tool": ["snippingtool.exe"],
 }
 
+# Friendly website names → URLs ("open up my youtube")
+_SITE_MAP: dict[str, str] = {
+    "youtube": "https://www.youtube.com",
+    "yt": "https://www.youtube.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "linkedin": "https://www.linkedin.com",
+    "instagram": "https://www.instagram.com",
+    "insta": "https://www.instagram.com",
+    "twitter": "https://twitter.com",
+    "x": "https://x.com",
+    "facebook": "https://www.facebook.com",
+    "whatsapp": "https://web.whatsapp.com",
+    "whatsapp web": "https://web.whatsapp.com",
+    "chatgpt": "https://chatgpt.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.in",
+    "flipkart": "https://www.flipkart.com",
+    "reddit": "https://www.reddit.com",
+    "spotify": "https://open.spotify.com",
+    "maps": "https://maps.google.com",
+    "google maps": "https://maps.google.com",
+    "drive": "https://drive.google.com",
+    "google drive": "https://drive.google.com",
+    "notion": "https://www.notion.so",
+    "stackoverflow": "https://stackoverflow.com",
+    "stack overflow": "https://stackoverflow.com",
+    "pinterest": "https://www.pinterest.com",
+    "snapchat": "https://web.snapchat.com",
+    "telegram": "https://web.telegram.org",
+    "naukri": "https://www.naukri.com",
+    "indeed": "https://www.indeed.com",
+    "internshala": "https://internshala.com",
+}
+
 # Safe math names for the calculator
 _SAFE_BINOPS = {
     ast.Add: operator.add,
@@ -517,6 +553,7 @@ class AutomationManager:
             return False, ""
         if not self._enabled:
             return False, ""
+        raw = raw.rstrip(".?!").strip()
         low = raw.lower()
 
         # Pending confirmation replies
@@ -564,7 +601,26 @@ class AutomationManager:
             m = re.match(r"^open\s+(?:the\s+)?(?:website|site|link)\s+(\S+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("open_url", m.group(1)))
-            m = re.match(r"^open\s+(?:the\s+)?(?:app|application|program)?\s*(.+)$", raw, re.IGNORECASE)
+
+            # "open up my youtube", "go to github", "visit google.com"
+            m = re.match(
+                r"^(?:open|go\s+to|launch|visit)\s+(?:up\s+)?(?:my\s+)?(?:the\s+)?(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                target = m.group(1).strip()
+                key = target.lower()
+                if key in _SITE_MAP:
+                    return True, self._reply(("open_url", _SITE_MAP[key]))
+                if key.startswith(("http://", "https://")) or key.startswith("www.") \
+                        or key.endswith((".com", ".org", ".net", ".io", ".in", ".co", ".dev")):
+                    return True, self._reply(("open_url", target))
+                return True, self._reply(("open_app", target))
+
+            m = re.match(
+                r"^open\s+(?:up\s+)?(?:the\s+)?(?:app|application|program)?\s*(.+)$",
+                raw, re.IGNORECASE,
+            )
             if m:
                 target = m.group(1).strip()
                 if target and not target.startswith("my "):

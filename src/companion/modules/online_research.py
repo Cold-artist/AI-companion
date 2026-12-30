@@ -22,6 +22,7 @@ Design decisions (TD-015):
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import logging
@@ -40,6 +41,7 @@ logger = logging.getLogger("companion.online_research")
 # ---------------------------------------------------------------------------
 
 DEFAULT_SEARCH_URL = "https://html.duckduckgo.com/html/"
+BING_SEARCH_URL = "https://www.bing.com/search"
 OLLAMA_BASE = "http://127.0.0.1:11434"
 OLLAMA_CHAT_URL = f"{OLLAMA_BASE}/api/chat"
 OLLAMA_TAGS_URL = f"{OLLAMA_BASE}/api/tags"
@@ -172,9 +174,55 @@ def _clean_ddg_url(href: str) -> str:
 # HTTP helpers
 # ---------------------------------------------------------------------------
 
+def _decode_bing_url(href: str) -> str:
+    """Decode Bing redirect links (bing.com/ck/a?...&u=a1<base64>)."""
+    if "bing.com/ck/a" not in href:
+        return href
+    try:
+        params = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        encoded = params.get("u", [""])[0]
+        if encoded.startswith("a1"):
+            encoded = encoded[2:]
+        encoded += "=" * (-len(encoded) % 4)
+        return base64.urlsafe_b64decode(encoded).decode("utf-8", errors="replace")
+    except Exception:
+        return href
+
+
+def _parse_bing_html(markup: str, max_results: int = 5) -> list[dict]:
+    """Parse Bing search results into {title, url, snippet} dicts."""
+    results: list[dict] = []
+    blocks = re.findall(r'<li class="b_algo".*?</li>', markup, re.DOTALL)
+    for block in blocks:
+        m_link = re.search(
+            r'<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.DOTALL
+        )
+        if not m_link:
+            continue
+        url = _decode_bing_url(html.unescape(m_link.group(1)))
+        title = html.unescape(re.sub(r"<[^>]+>", "", m_link.group(2))).strip()
+        m_snip = re.search(r'<p[^>]*>(.*?)</p>', block, re.DOTALL)
+        snippet = ""
+        if m_snip:
+            snippet = html.unescape(re.sub(r"<[^>]+>", "", m_snip.group(1))).strip()
+            snippet = re.sub(r"\s+", " ", snippet)
+        if url.startswith("http") and title:
+            results.append({"title": title, "url": url, "snippet": snippet})
+        if len(results) >= max_results:
+            break
+    return results
+
+
 def _http_get_text(url: str, timeout: float = REQUEST_TIMEOUT) -> str | None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept-Language": "en-US,en;q=0.9",
+                "Accept": "text/html,application/xhtml+xml",
+            },
+        )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             charset = resp.headers.get_content_charset() or "utf-8"
             return resp.read(2_000_000).decode(charset, errors="replace")
@@ -185,14 +233,58 @@ def _http_get_text(url: str, timeout: float = REQUEST_TIMEOUT) -> str | None:
 
 def search_web(query: str, max_results: int = 5,
                search_url: str = DEFAULT_SEARCH_URL) -> list[dict]:
-    """Search DuckDuckGo HTML and return parsed results. Empty list on error."""
-    url = search_url + "?" + urllib.parse.urlencode({"q": query})
-    markup = _http_get_text(url)
-    if not markup:
-        return []
-    results = _parse_ddg_html(markup, max_results=max_results)
+    """Search Bing, falling back to DuckDuckGo HTML. Empty list on error."""
+    results: list[dict] = []
+    bing_url = BING_SEARCH_URL + "?" + urllib.parse.urlencode({"q": query, "count": 10})
+    markup = _http_get_text(bing_url)
+    if markup:
+        results = _parse_bing_html(markup, max_results=max_results)
+    if not results:
+        url = search_url + "?" + urllib.parse.urlencode({"q": query})
+        markup = _http_get_text(url)
+        if markup:
+            results = _parse_ddg_html(markup, max_results=max_results)
     logger.info("Web search '%s' → %d results", query[:60], len(results))
     return results
+
+
+def _job_board_results(query: str) -> list[dict]:
+    """Build real job-board search links for job queries (with filters)."""
+    q = (query or "").strip()
+    keywords = re.sub(
+        r"\b(?:find|search|for me|please|jobs?|openings?|vacanc(?:y|ies)|"
+        r"with filters?|with filter|current|latest)\b",
+        " ", q, flags=re.IGNORECASE,
+    )
+    keywords = re.sub(r"\s+", " ", keywords).strip(" .,?!")
+    location = ""
+    m = re.search(r"\bin\s+([A-Za-z ]+)$", keywords, re.IGNORECASE)
+    if m:
+        location = m.group(1).strip()
+        keywords = keywords[: m.start()].strip()
+    kw_slug = keywords.replace(" ", "-").lower() if keywords else ""
+    kw_enc = urllib.parse.quote_plus(keywords or "jobs")
+    loc_enc = urllib.parse.quote_plus(location)
+    links = [
+        (
+            "LinkedIn Jobs" + (f" — {keywords}" if keywords else "") + (f" in {location}" if location else ""),
+            "https://www.linkedin.com/jobs/search/?" + urllib.parse.urlencode(
+                {"keywords": keywords or "jobs", "location": location}
+            ),
+            "Search and filter jobs by role, location, experience and date posted on LinkedIn.",
+        ),
+        (
+            "Indeed Jobs" + (f" — {keywords}" if keywords else "") + (f" in {location}" if location else ""),
+            "https://in.indeed.com/jobs?q=" + kw_enc + ("&l=" + loc_enc if location else ""),
+            "Search open jobs with filters for salary, remote work and experience on Indeed.",
+        ),
+        (
+            "Naukri Jobs" + (f" — {keywords}" if keywords else "") + (f" in {location}" if location else ""),
+            ("https://www.naukri.com/" + kw_slug + "-jobs" if kw_slug else "https://www.naukri.com/"),
+            "Browse jobs in India with filters for location, experience and salary on Naukri.",
+        ),
+    ]
+    return [{"title": t, "url": u, "snippet": s} for t, u, s in links]
 
 
 def fetch_page_text(url: str, max_chars: int = MAX_PAGE_CHARS) -> str:
@@ -228,16 +320,16 @@ def browser_search(query: str, headless: bool = False) -> dict:
                     raise RuntimeError(f"No usable browser: {exc}") from exc
             page = browser.new_page(user_agent=USER_AGENT)
             page.goto(
-                "https://duckduckgo.com/?" + urllib.parse.urlencode({"q": query}),
+                BING_SEARCH_URL + "?" + urllib.parse.urlencode({"q": query}),
                 timeout=30_000,
                 wait_until="domcontentloaded",
             )
             page.wait_for_timeout(1500)
             items = page.eval_on_selector_all(
-                'article[data-testid="result"]',
+                'li.b_algo',
                 """els => els.slice(0, 5).map(el => {
-                    const a = el.querySelector('a[data-testid="result-title-a"]');
-                    const s = el.querySelector('[data-result="snippet"]');
+                    const a = el.querySelector('h2 a');
+                    const s = el.querySelector('p');
                     return {
                         title: a ? a.innerText.trim() : '',
                         url: a ? a.href : '',
@@ -471,6 +563,13 @@ class OnlineResearcher:
                     results = res["results"]
             if not results:
                 results = self.search(query)
+
+            # Job requests: always include direct job-board search links
+            if "job" in query.lower():
+                board_links = _job_board_results(query)
+                existing = {item.get("url") for item in results}
+                results = board_links + [r for r in results if r.get("url") not in existing]
+                results = results[: max(self._max_results, 5)]
 
             if not results:
                 if callback:

@@ -155,10 +155,10 @@ def run_gui(
             self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
             self.setStyleSheet("QMainWindow { background: transparent; }")
             self.resize(
-                max(300, min(int(config.get("window.width", 420)), 800)),
-                max(400, min(int(config.get("window.height", 400)), 900)),
+                max(200, min(int(config.get("window.width", 260)), 800)),
+                max(240, min(int(config.get("window.height", 300)), 900)),
             )
-            self.setMinimumSize(220, 300)
+            self.setMinimumSize(180, 240)
 
             saved_x = config.get("window.x")
             saved_y = config.get("window.y")
@@ -178,7 +178,7 @@ def run_gui(
             layout.setSpacing(0)
 
             self.character_view = create_character_view()
-            self.character_view.setMinimumSize(220, 300)
+            self.character_view.setMinimumSize(180, 240)
             self.character_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.character_view.setClearColor(QColor(0, 0, 0, 0))
             layout.addWidget(self.character_view)
@@ -227,10 +227,7 @@ def run_gui(
             if root is not None:
                 # Character state submenu
                 state_menu = menu.addMenu("Character state")
-                for state in [
-                    "Idle", "Walking", "Sitting", "Sleeping", "Waking",
-                    "Listening", "Talking",
-                ]:
+                for state in ["Idle", "Walking", "Listening", "Talking"]:
                     action = QAction(state, state_menu)
                     action.triggered.connect(
                         lambda _checked=False, v=state: root.setProperty(
@@ -241,7 +238,7 @@ def run_gui(
 
                 # Facial expression submenu
                 expression_menu = menu.addMenu("Facial expression")
-                for expression in ["Neutral", "Happy", "Concerned", "Curious", "Sleepy"]:
+                for expression in ["Neutral", "Happy", "Concerned", "Curious"]:
                     action = QAction(expression, expression_menu)
                     action.triggered.connect(
                         lambda _checked=False, v=expression: root.setProperty(
@@ -436,17 +433,6 @@ def run_gui(
         def _on_app_changed(info: dict) -> None:
             """Notify brain of active app; optionally change character state."""
             brain.set_app_context(info.get("hint", ""), info.get("category", ""))
-            # Adjust character state based on what the user is doing
-            cat = info.get("category", "")
-            root = window.character_view.rootObject()
-            if root is None:
-                return
-            if cat == "media":
-                root.setProperty("animationState", "sitting")
-            elif cat == "game":
-                root.setProperty("animationState", "sitting")
-            elif cat in ("code_editor", "document", "spreadsheet", "terminal"):
-                root.setProperty("animationState", "idle")
 
         awareness.on_app_changed = _on_app_changed
         awareness.start()
@@ -469,11 +455,14 @@ def run_gui(
             expression_changed = Signal(str)
 
         behaviour_bridge = _BehaviourBridge()
+        ui_state = {"value": "idle"}
 
         def _apply_behaviour_state(state: str) -> None:
-            root = window.character_view.rootObject()
-            if root is not None:
-                root.setProperty("animationState", state)
+            # Behaviour engine only reports idle; walking is driven by the
+            # desktop wander controller below.
+            if state in ("idle", "listening", "talking") and ui_state["value"] in ("idle", "walking"):
+                ui_state["value"] = state
+                _set_state(state)
 
         def _apply_behaviour_expression(expression: str) -> None:
             root = window.character_view.rootObject()
@@ -539,10 +528,17 @@ def run_gui(
         screen.on_periodic_analysis = lambda text, err: chat.show_screen_result(text, err)
 
         # Connect character animation state changes from chat panel
-        def _on_anim_state(state: str) -> None:
+        ui_busy = {"state": "idle"}
+
+        def _set_state(state: str) -> None:
             root = window.character_view.rootObject()
-            if root is not None:
+            if root is not None and state in ("idle", "walking", "listening", "talking"):
                 root.setProperty("animationState", state)
+
+        def _on_anim_state(state: str) -> None:
+            ui_state["value"] = state
+            if state in ("listening", "talking"):
+                _set_state(state)
 
         chat.animation_state_changed.connect(_on_anim_state)
 
@@ -583,6 +579,73 @@ def run_gui(
         gaze_timer = QTimer(window)
         gaze_timer.timeout.connect(_update_gaze)
         gaze_timer.start(120)
+
+        # Desktop wander: the whole 3D character walks around the desktop
+        # (left, right, up, down) while the walk cycle plays. Paused while the
+        # user drags it or while it is listening / speaking.
+        import random
+
+        class _Wander:
+            def __init__(self) -> None:
+                self.x = 0.0
+                self.y = 0.0
+                self.tx = 0.0
+                self.ty = 0.0
+                self.moving = False
+                self.pause = 1.5
+                self.speed = 150.0  # pixels per second
+
+            def pick_target(self, win) -> None:
+                scr = win.screen()
+                geo = scr.availableGeometry() if scr is not None else win.geometry()
+                w = min(win.width(), geo.width())
+                h = min(win.height(), geo.height())
+                self.tx = float(random.randint(geo.left(), geo.right() - w)) if geo.right() - w > geo.left() else float(geo.left())
+                self.ty = float(random.randint(geo.top(), geo.bottom() - h)) if geo.bottom() - h > geo.top() else float(geo.top())
+
+            def tick(self, win, root) -> None:
+                if root is None:
+                    return
+                if window.character_view.dragging or ui_state["value"] in ("listening", "talking"):
+                    if self.moving:
+                        self.moving = False
+                        root.setProperty("animationState", "idle")
+                    return
+                if not self.moving:
+                    self.pause -= 0.033
+                    if self.pause <= 0.0:
+                        self.x = float(win.x())
+                        self.y = float(win.y())
+                        self.pick_target(win)
+                        if abs(self.tx - self.x) < 8 and abs(self.ty - self.y) < 8:
+                            self.pause = 1.0
+                            return
+                        self.moving = True
+                        ui_state["value"] = "walking"
+                        root.setProperty("animationState", "walking")
+                    return
+                dx = self.tx - self.x
+                dy = self.ty - self.y
+                dist = (dx * dx + dy * dy) ** 0.5
+                step = self.speed * 0.033
+                if dist <= max(step, 2.0):
+                    win.move(int(round(self.tx)), int(round(self.ty)))
+                    self.moving = False
+                    self.pause = random.uniform(3.0, 7.0)
+                    ui_state["value"] = "idle"
+                    root.setProperty("animationState", "idle")
+                    root.setProperty("walkYaw", 0.0)
+                    return
+                self.x += dx / dist * step
+                self.y += dy / dist * step
+                win.move(int(round(self.x)), int(round(self.y)))
+                # Face the direction of travel a little for a 3D walk feel
+                root.setProperty("walkYaw", max(-16.0, min(16.0, dx / max(dist, 1.0) * 14.0)))
+
+        wander = _Wander()
+        wander_timer = QTimer(window)
+        wander_timer.timeout.connect(lambda: wander.tick(window, window.character_view.rootObject()))
+        wander_timer.start(33)
 
         # Add "Open chat" to tray menu (insert before the separator before Exit)
         open_chat_action = QAction("Open chat", tray_menu)
@@ -664,10 +727,7 @@ def run_gui(
             menu.addSeparator()
             if root is not None:
                 state_menu = menu.addMenu("Character state")
-                for state in [
-                    "Idle", "Walking", "Sitting", "Sleeping", "Waking",
-                    "Listening", "Talking",
-                ]:
+                for state in ["Idle", "Walking", "Listening", "Talking"]:
                     action = QAction(state, state_menu)
                     action.triggered.connect(
                         lambda _checked=False, v=state: root.setProperty(
@@ -677,7 +737,7 @@ def run_gui(
                     state_menu.addAction(action)
 
                 expression_menu = menu.addMenu("Facial expression")
-                for expression in ["Neutral", "Happy", "Concerned", "Curious", "Sleepy"]:
+                for expression in ["Neutral", "Happy", "Concerned", "Curious"]:
                     action = QAction(expression, expression_menu)
                     action.triggered.connect(
                         lambda _checked=False, v=expression: root.setProperty(

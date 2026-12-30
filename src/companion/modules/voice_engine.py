@@ -27,6 +27,7 @@ from __future__ import annotations
 import io
 import logging
 import queue
+import re
 import threading
 import time
 from pathlib import Path
@@ -53,13 +54,15 @@ DTYPE              = "int16"
 # Wake-word detection
 WAKE_PHRASE        = "hey shubh"      # primary trigger phrase
 WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
-WAKE_WINDOW_SEC    = 2.0              # audio window fed to Whisper for detection
-WAKE_STRIDE_SEC    = 1.0             # how often the window slides (overlap = 1 s)
+WAKE_WINDOW_SEC    = 4.0              # audio window fed to Whisper for detection
+WAKE_STRIDE_SEC    = 1.0             # how often the window slides
+WAKE_PROMPT        = "Hey Shubh."     # biases Whisper to spell the name
 
 # Post-wake recording
 RECORD_SECONDS          = 8      # max recording after wake word
-SILENCE_THRESHOLD_RMS   = 300    # RMS below this = silence
-SILENCE_DURATION        = 1.5    # seconds of silence to end recording
+SILENCE_THRESHOLD_RMS   = 300    # minimum RMS below this = silence
+SILENCE_DURATION        = 1.8    # seconds of silence to end recording
+SPEECH_RMS_GATE         = 0.018  # minimum normalized RMS for wake transcription
 
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
 
@@ -84,6 +87,45 @@ def _synthesise_pcm(voice, text: str) -> bytes:
 # Fuzzy phrase matcher
 # ---------------------------------------------------------------------------
 
+# Words Whisper commonly produces for "shubh" (and close sounds).
+_WAKE_WORDS = {
+    "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
+    "shubb", "shubba", "shubble", "shubby", "shubber", "shubler", "shuv",
+    "shove", "shoob", "subh", "sub", "shub",
+}
+_HEY_TOKENS = {"hey", "hay", "hi", "a", "eh", "ok", "okay", "yo", "he"}
+
+
+def _wake_token(word: str, require_hey: bool = False) -> bool:
+    """Return True when *word* sounds like the name "shubh"."""
+    w = re.sub(r"[^a-z]", "", word.lower())
+    if not w:
+        return False
+    if w in _WAKE_WORDS:
+        return True
+    # Consonant skeleton: shubh -> shb, shove -> shv, shubler -> shblr
+    skeleton = "".join(ch for ch in w if ch not in "aeiouy")
+    if skeleton.startswith(("shb", "shv", "shbh")):
+        return True
+    if not require_hey:
+        return False
+    # Allow a short phonetic near-match when preceded by "hey"
+    if skeleton.startswith("sh") and skeleton.endswith(("b", "v", "f")):
+        return _edit_distance(skeleton, "shb") <= 2
+    return False
+
+
+def _wake_match_index(tokens: list[str]) -> int | None:
+    """Return index of the wake-name token in *tokens*, or None."""
+    for i, token in enumerate(tokens):
+        prev = tokens[i - 1] if i > 0 else ""
+        if _wake_token(token):
+            return i
+        if prev in _HEY_TOKENS and _wake_token(token, require_hey=True):
+            return i
+    return None
+
+
 def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
     """Return True if transcript contains the wake phrase (fuzzy, lowercase)."""
     t = transcript.lower().strip()
@@ -92,8 +134,15 @@ def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
     for alt in alts:
         if alt in t:
             return True
-    # Simple edit-distance check for single-word mutation
-    words = t.split()
+    words = re.findall(r"[a-z']+", t)
+    if _wake_match_index(words) is not None:
+        # Require a hello-like word nearby, unless the name is spelled cleanly
+        idx = _wake_match_index(words)
+        assert idx is not None
+        if words[idx] in _WAKE_WORDS:
+            return True
+        if idx > 0 and words[idx - 1] in _HEY_TOKENS:
+            return True
     target_words = phrase.split()
     if len(words) >= len(target_words):
         for i in range(len(words) - len(target_words) + 1):
@@ -101,6 +150,27 @@ def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
             if _edit_distance(window, phrase) <= 2:
                 return True
     return False
+
+
+def strip_wake_phrase(transcript: str, phrase: str = WAKE_PHRASE,
+                      alts: list[str] | None = None) -> str:
+    """Remove the wake phrase (and a leading "hey") from a transcript."""
+    if not transcript:
+        return ""
+    words = list(re.finditer(r"[A-Za-z']+", transcript))
+    idx = _wake_match_index([m.group(0) for m in words])
+    if idx is not None:
+        end = words[idx].end()
+        rest = transcript[end:]
+        return re.sub(r"^[\s,.:;!?\-]+", "", rest).strip()
+    # Fallback: plain phrase removal
+    low = transcript.lower()
+    for candidate in [phrase] + list(alts or []):
+        pos = low.find(candidate)
+        if pos >= 0:
+            rest = transcript[pos + len(candidate):]
+            return re.sub(r"^[\s,.:;!?\-]+", "", rest).strip()
+    return transcript.strip()
 
 
 def _edit_distance(a: str, b: str) -> int:
@@ -172,6 +242,7 @@ class VoiceEngine:
         self._tts_thread: threading.Thread | None = None
         self._listening = False
         self._speaking  = False
+        self._noise_floor = 0.012   # normalized RMS of room noise
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -198,15 +269,27 @@ class VoiceEngine:
     def _load_stt(self) -> None:
         try:
             from faster_whisper import WhisperModel
+            import numpy as _np
+
+            model = None
             try:
-                model = WhisperModel(
+                candidate = WhisperModel(
                     WHISPER_MODEL_SIZE,
                     device=WHISPER_DEVICE,
                     compute_type=WHISPER_COMPUTE,
                 )
+                # CUDA needs cuBLAS DLLs; verify with a tiny transcription so
+                # a broken CUDA install falls back to CPU instead of failing
+                # silently on every wake-word window.
+                segments, _ = candidate.transcribe(
+                    _np.zeros(8000, dtype=_np.float32),
+                    language="en", beam_size=1, vad_filter=False,
+                )
+                list(segments)
+                model = candidate
                 logger.info("Whisper '%s' loaded (CUDA/int8).", WHISPER_MODEL_SIZE)
-            except Exception:
-                logger.warning("CUDA unavailable for Whisper — falling back to CPU.")
+            except Exception as exc:
+                logger.warning("CUDA Whisper unavailable (%s) — using CPU.", exc)
                 model = WhisperModel(
                     WHISPER_MODEL_SIZE, device="cpu", compute_type="int8"
                 )
@@ -261,7 +344,7 @@ class VoiceEngine:
         self._running = False
 
     def _ww_loop(self) -> None:
-        """Continuously record short windows and check for wake phrase."""
+        """Continuously record rolling windows and check for the wake phrase."""
         # Wait until Whisper is loaded (up to 60 s)
         deadline = time.time() + 60
         while not self._stt_ready and time.time() < deadline:
@@ -277,6 +360,7 @@ class VoiceEngine:
             stride_samples = int(SAMPLE_RATE * WAKE_STRIDE_SEC)
             ring: list[np.ndarray] = []
             ring_len = 0
+            since_eval = 0
             audio_q: queue.Queue = queue.Queue()
 
             def _cb(indata, frames, time_info, status):
@@ -298,6 +382,9 @@ class VoiceEngine:
                             audio_q.get(timeout=0.1)
                         except queue.Empty:
                             pass
+                        ring.clear()
+                        ring_len = 0
+                        since_eval = 0
                         continue
 
                     try:
@@ -307,46 +394,71 @@ class VoiceEngine:
 
                     ring.append(chunk)
                     ring_len += len(chunk)
+                    since_eval += len(chunk)
 
                     # Keep only the last WAKE_WINDOW_SEC of audio
                     while ring_len > window_samples and ring:
                         removed = ring.pop(0)
                         ring_len -= len(removed)
 
-                    # Only run Whisper when we have a full window
-                    if ring_len < window_samples:
+                    # Evaluate one window per stride, not on every chunk
+                    if ring_len < window_samples or since_eval < stride_samples:
                         continue
+                    since_eval = 0
 
-                    # Run Whisper on the window
                     audio = (
                         np.concatenate(ring, axis=0)
                         .flatten()
                         .astype(np.float32) / 32768.0
                     )
+
+                    # Skip quiet windows: Whisper echoes the prompt on silence
+                    rms = float(np.sqrt(np.mean(audio * audio)))
+                    gate = max(SPEECH_RMS_GATE, self._noise_floor * 2.2)
+                    if rms < gate:
+                        self._noise_floor = 0.95 * self._noise_floor + 0.05 * rms
+                        continue
+
                     try:
                         segments, _ = self._whisper.transcribe(
                             audio,
                             language="en",
-                            beam_size=1,          # fastest setting for wake detection
-                            vad_filter=False,     # don't skip — wake phrase may be quiet
+                            beam_size=1,
+                            vad_filter=False,
+                            initial_prompt=WAKE_PROMPT,
+                            condition_on_previous_text=False,
                         )
                         transcript = " ".join(s.text for s in segments).strip()
                     except Exception as exc:
-                        logger.debug("Wake-word transcription error: %s", exc)
+                        logger.warning("Wake-word transcription error: %s", exc)
+                        time.sleep(0.5)
                         continue
 
                     if transcript:
                         logger.debug("Wake window transcript: %r", transcript)
 
                     if _phrase_detected(transcript, self._wake_phrase, self._wake_alts):
-                        logger.info("Wake phrase %r detected!", self._wake_phrase)
+                        command = strip_wake_phrase(
+                            transcript, self._wake_phrase, self._wake_alts
+                        )
+                        logger.info("Wake phrase %r detected! Remainder: %r",
+                                    self._wake_phrase, command)
                         ring.clear()
                         ring_len = 0
+                        since_eval = 0
                         if self.on_wake_word:
                             self.on_wake_word()
-                        self.start_listening()
-                        # Slide window by STRIDE (allow partial overlap)
-                        time.sleep(WAKE_STRIDE_SEC)
+                        if len(command.split()) >= 1:
+                            # One-breath command: "hey shubh open youtube"
+                            if self.on_transcript:
+                                self.on_transcript(command)
+                            time.sleep(1.5)
+                        else:
+                            # Wake word only: capture the next sentence
+                            self.start_listening(wait_for_speech=True)
+                            while self._listening and self._running:
+                                time.sleep(0.1)
+                            time.sleep(0.5)
 
         except Exception as exc:
             logger.error("Wake-word detection error: %s", exc)
@@ -356,17 +468,18 @@ class VoiceEngine:
     # STT — push-to-talk / post-wake-word recording
     # ------------------------------------------------------------------
 
-    def start_listening(self) -> None:
+    def start_listening(self, wait_for_speech: bool = False) -> None:
         """Open mic, record until silence, run Whisper STT. Non-blocking."""
         if self._listening:
             return
         threading.Thread(
             target=self._record_and_transcribe,
+            args=(wait_for_speech,),
             daemon=True,
             name="voice-record",
         ).start()
 
-    def _record_and_transcribe(self) -> None:
+    def _record_and_transcribe(self, wait_for_speech: bool = False) -> None:
         self._listening = True
         if self.on_listening_start:
             self.on_listening_start()
@@ -381,10 +494,15 @@ class VoiceEngine:
             logger.info("Full capture started…")
             frames: list[np.ndarray] = []
             silence_since: float | None = None
+            speech_seen = not wait_for_speech
             start_time = time.time()
 
             chunk_size = int(SAMPLE_RATE * 0.1)
             audio_q: queue.Queue = queue.Queue()
+            # Adaptive threshold: noise floor can be much higher than 300 RMS
+            silence_rms = max(
+                SILENCE_THRESHOLD_RMS, self._noise_floor * 32768.0 * 2.0
+            )
 
             def _cb(indata, frames_count, time_info, status):
                 audio_q.put(indata.copy())
@@ -408,19 +526,20 @@ class VoiceEngine:
                         np.sqrt(np.mean(chunk.astype(np.float32) ** 2))
                     )
 
-                    if rms < SILENCE_THRESHOLD_RMS:
+                    if rms >= silence_rms:
+                        speech_seen = True
+                        silence_since = None
+                    elif speech_seen:
                         if silence_since is None:
                             silence_since = time.time()
                         elif time.time() - silence_since >= SILENCE_DURATION:
                             break
-                    else:
-                        silence_since = None
 
                     if elapsed >= RECORD_SECONDS:
                         break
 
-            if not frames:
-                logger.info("No audio captured.")
+            if not frames or not speech_seen:
+                logger.info("No speech captured.")
                 return
 
             audio = (
@@ -436,10 +555,13 @@ class VoiceEngine:
                 audio,
                 language="en",
                 beam_size=3,
-                vad_filter=True,
-                vad_parameters={"min_silence_duration_ms": 400},
+                vad_filter=False,
+                condition_on_previous_text=False,
             )
             transcript = " ".join(s.text for s in segments).strip()
+            transcript = strip_wake_phrase(
+                transcript, self._wake_phrase, self._wake_alts
+            )
             logger.info("Transcript: %r", transcript)
 
             if transcript and self.on_transcript:

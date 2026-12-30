@@ -265,3 +265,21 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Rebuilt the 3D character (Blender script v2) to match the reference: chibi proportions, wavy center-parted dark hair, black rectangular sunglasses, smile, bomber jacket over hoodie, grey baggy sweatpants with drawstring and white swoosh, black-white sneakers, waving right hand, left hand in pocket. Fixed `convert_for_qt.py` for zero-position Balsam meshes and updated pivots. Regenerated 110 mesh assets. Updated QML camera/scale/mouth/brow positions.
 - Post-phase polish (all 13 PRD phases were already complete): mouse-gaze (`lookYaw`/`lookPitch` + cursor timer), memory viewer dialog in tray/context menus, QML idle sway cleanup.
 - 110/110 tests pass. Restarted app; log clean; desktop screenshot confirms the new character on screen. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-019). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 40 — 2026-12-30 (Character polish and fixes: no sleep/sit, no waving, working voice/commands, desktop walking, smaller, reference match)
+
+**User Prompt (verbatim):** `1 . ( remove all the things of its like slepping and sitting they are not looking good ) 2 . ( i dont want hiis ome hand up and down its loooking so cheap it must be just casully walking or looking up to my tab what im doing ) 3. ( its not working as we planned it doesnt respond to me man and nothing working like if i speka hey shubh open up my youtube or find jobs for me with filters nothing ) 4 . ( imp its must fully 3d and walking left right top botoom not just like being in a same place and only leg are moving object is in one place ) 5 . (make it some small ) 6 . let me put a pic of what i want in git and see thta pic and that i need i dont want changes in that pic exactly that ) go in assest character one file and open the refrence one folder its an image in that and thats what i want exactly`
+
+**Requirement:** Remove sitting/sleeping; remove waving hand; make wake-word voice commands and "find jobs" work; make the character walk around the desktop (left/right/up/down) in 3D; make it smaller; match the reference image.
+
+**Action:**
+- Rebuilt the character (script v3) with arms resting naturally (no raised waving arm), no stool, larger rounded sunglasses, cleaner face, tapered baggy pants, chunky sneakers, reference hair/jacket/swoosh. Converted to 94 Balsam meshes; pivots updated.
+- QML: only idle/walking/listening/talking; removed sitting/sleeping/waking/stool; scale 0.68; walk cycle; `walkYaw`; gaze kept.
+- App: window default 260×300; `_Wander` walks the overlay across the desktop; context menus trimmed.
+- Behaviour engine: no sleep, waking, sitting, or sleepy mood.
+- Voice: CUDA Whisper verified with CPU fallback; 4 s wake windows with prompt + RMS gate; phonetic wake matching; one-breath commands; wake-prefix stripping; VAD crash removed; adaptive silence threshold.
+- Automation: site map for "open up my youtube", "open my github", "go to linkedin", domains.
+- Online: Bing HTML search (DDG was 403), Bing browser search, job-board links for job requests, query cleaning.
+- 117/117 tests pass. App ran and screenshots showed the smaller character walking across the desktop. Updated TECHNICAL_DECISIONS.md (TD-020). Committed and pushed to `origin/main`.

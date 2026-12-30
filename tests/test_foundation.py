@@ -36,7 +36,7 @@ class TestConfigManager(unittest.TestCase):
 
             cfg = ConfigManager(user_path=user_path)
             self.assertEqual(cfg.get("window.width"), 640)
-            self.assertEqual(cfg.get("window.height"), 400)
+            self.assertEqual(cfg.get("window.height"), 300)
 
             cfg.set("character.personality", "curious")
             saved_path = cfg.save()
@@ -337,6 +337,27 @@ class TestPhase6VoiceEngine(unittest.TestCase):
     def test_phrase_not_detected(self) -> None:
         from companion.modules.voice_engine import _phrase_detected
         self.assertFalse(_phrase_detected("hello there how are you", "hey shubh", ["hey shub"]))
+
+    def test_phrase_detected_whisper_misspellings(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
+        for transcript in (
+            "Hey, shove! Open up my YouTube.",
+            "a shove open up my YouTube.",
+            "Hey, Shubler time is it.",
+            "Hey Shub! open youtube",
+            "Shubh open notepad",
+        ):
+            self.assertTrue(
+                _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
+            )
+        self.assertFalse(_phrase_detected("Shut up and listen", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertFalse(_phrase_detected("show me the news", WAKE_PHRASE, WAKE_PHRASE_ALT))
+
+    def test_strip_wake_phrase(self) -> None:
+        from companion.modules.voice_engine import strip_wake_phrase
+        self.assertEqual(strip_wake_phrase("Hey Shubh open up my YouTube."), "open up my YouTube.")
+        self.assertEqual(strip_wake_phrase("Hey, shove! find jobs for me"), "find jobs for me")
+        self.assertEqual(strip_wake_phrase("open notepad"), "open notepad")
 
     def test_edit_distance(self) -> None:
         from companion.modules.voice_engine import _edit_distance
@@ -661,6 +682,46 @@ class TestPhase10OnlineIntelligence(unittest.TestCase):
         self.assertTrue(callable(browser_search))
         self.assertTrue(callable(summarise_with_sources))
 
+    def test_parse_bing_html(self) -> None:
+        from companion.modules.online_research import _parse_bing_html, _decode_bing_url
+        sample = '''
+        <li class="b_algo"><h2><a href="https://example.com/a">Title A</a></h2>
+          <p>Snippet <b>A</b> text</p></li>
+        <li class="b_algo"><h2><a href="https://example.org/b">Title B</a></h2>
+          <p>Snippet B</p></li>
+        '''
+        results = _parse_bing_html(sample, max_results=5)
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["title"], "Title A")
+        self.assertEqual(results[0]["url"], "https://example.com/a")
+        self.assertIn("Snippet A text", results[0]["snippet"])
+        self.assertEqual(results[1]["url"], "https://example.org/b")
+        # base64url payload of https://example.com/jobs
+        encoded = "a1" + "aHR0cHM6Ly9leGFtcGxlLmNvbS9qb2Jz"
+        self.assertEqual(
+            _decode_bing_url(f"https://www.bing.com/ck/a?!&&p=x&u={encoded}&ntb=1"),
+            "https://example.com/jobs",
+        )
+
+    def test_job_board_results(self) -> None:
+        from companion.modules.online_research import _job_board_results
+        links = _job_board_results("python developer jobs in pune")
+        urls = [item["url"] for item in links]
+        self.assertTrue(any("linkedin.com/jobs" in u for u in urls))
+        self.assertTrue(any("indeed.com/jobs" in u for u in urls))
+        self.assertTrue(any("naukri.com" in u for u in urls))
+        self.assertIn("python", urls[0])
+        self.assertIn("pune", urls[0])
+
+    def test_clean_search_query(self) -> None:
+        from companion.chat_panel import ChatPanel
+        self.assertEqual(ChatPanel._clean_search_query("find jobs for me with filters"), "jobs")
+        self.assertEqual(
+            ChatPanel._clean_search_query("search the internet for python jobs in pune"),
+            "python jobs in pune",
+        )
+        self.assertTrue(ChatPanel._is_online_request("find jobs for me with filters"))
+
     def test_parse_ddg_html(self) -> None:
         from companion.modules.online_research import _parse_ddg_html
         sample = '''
@@ -893,6 +954,24 @@ class TestPhase11Automation(unittest.TestCase):
         self.assertFalse(handled)
         self.assertEqual(reply, "")
 
+    def test_open_up_my_youtube_opens_site(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.webbrowser.open
+        _auto.webbrowser.open = lambda u: opened.append(u) or True
+        try:
+            a = AutomationManager()
+            for cmd in ("open up my youtube", "Open up my youtube.", "go to linkedin"):
+                handled, reply = a.execute(cmd)
+                self.assertTrue(handled, cmd)
+                self.assertIn("Opened", reply)
+        finally:
+            _auto.webbrowser.open = orig
+        self.assertEqual(opened[0], "https://www.youtube.com")
+        self.assertEqual(opened[1], "https://www.youtube.com")
+        self.assertEqual(opened[2], "https://www.linkedin.com")
+
     def test_execute_search_files_with_config_roots(self) -> None:
         import tempfile, json
         from pathlib import Path
@@ -1007,30 +1086,31 @@ class TestPhase12BehaviourEngine(unittest.TestCase):
         msg = b.greet()
         self.assertIn(msg, GREETINGS)
         self.assertEqual(messages, [msg])
-        self.assertIn("waking", states)
+        self.assertIn("idle", states)
+        self.assertNotIn("waking", states)
 
-    def test_notify_interaction_wakes_from_sleep(self) -> None:
-        from companion.modules.behaviour_engine import BehaviourEngine, WAKE_MESSAGES
+    def test_notify_interaction_keeps_character_awake(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine
         b = BehaviourEngine()
-        b._sleeping = True
-        messages: list = []
-        b.on_message = messages.append
+        states: list = []
+        b.on_state = states.append
         b.notify_interaction()
         self.assertFalse(b.is_sleeping)
-        self.assertEqual(b.state, "waking")
-        self.assertTrue(messages)
-        self.assertIn(messages[0], WAKE_MESSAGES)
+        self.assertIn("idle", states)
 
-    def test_tick_sleeps_after_inactivity(self) -> None:
+    def test_tick_never_sleeps_after_inactivity(self) -> None:
         import time
         from companion.modules.behaviour_engine import BehaviourEngine
         b = BehaviourEngine()
         b._greet_pending = False
+        states: list = []
+        b.on_state = states.append
         b._last_interaction = time.time() - 400
         b.tick()
-        self.assertTrue(b.is_sleeping)
-        self.assertEqual(b.state, "sleeping")
-        self.assertEqual(b.expression, "sleepy")
+        self.assertFalse(b.is_sleeping)
+        self.assertNotIn("sleeping", states)
+        self.assertNotIn("sitting", states)
+        self.assertNotIn("waking", states)
 
     def test_tick_sends_break_reminder(self) -> None:
         import time
@@ -1079,17 +1159,17 @@ class TestPhase12BehaviourEngine(unittest.TestCase):
         from companion.modules.behaviour_engine import BehaviourEngine
         b = BehaviourEngine()
         b.on_app_changed({"category": "media"})
-        self.assertEqual(b.state, "sitting")
+        self.assertEqual(b.state, "idle")
         self.assertEqual(b.expression, "happy")
         b.on_app_changed({"category": "code_editor"})
         self.assertEqual(b.expression, "curious")
 
-    def test_app_reactions_quiet_while_sleeping(self) -> None:
-        from companion.modules.behaviour_engine import BehaviourEngine
+    def test_moods_have_no_sleepy_state(self) -> None:
+        from companion.modules.behaviour_engine import BehaviourEngine, MOODS
+        self.assertNotIn("sleepy", MOODS)
         b = BehaviourEngine()
-        b._sleeping = True
-        b.on_app_changed({"category": "media"})
-        self.assertEqual(b.state, "idle")
+        with self.assertRaises(ValueError):
+            b.set_mood("sleepy")
 
     def test_disabled_engine_start_is_noop(self) -> None:
         import tempfile, json
@@ -1161,12 +1241,26 @@ class TestPhase13StabilityOptimisation(unittest.TestCase):
 
     def test_qml_view_framing_values(self) -> None:
         scene = (PROJECT_ROOT / "src" / "companion" / "ui" / "character_scene.qml").read_text(encoding="utf-8")
-        self.assertIn("Qt.vector3d(0, 2.5, 10.5)", scene)
-        self.assertIn("Qt.vector3d(0.82, 0.82, 0.82)", scene)
+        self.assertIn("Qt.vector3d(0, 2.0, 10.0)", scene)
+        self.assertIn("Qt.vector3d(0.68, 0.68, 0.68)", scene)
         self.assertIn("SceneEnvironment.Medium", scene)
         # Mouse gaze properties (PRD §11.2)
         self.assertIn("property real lookYaw", scene)
         self.assertIn("property real lookPitch", scene)
+        # Walking direction + no sitting / sleeping postures
+        self.assertIn("property real walkYaw", scene)
+        for removed in ("sitting", "sleeping", "waking", "seatPivot", "raisedArmPivot"):
+            self.assertNotIn(removed, scene)
+        self.assertIn("leftArmPivotNode", scene)
+        self.assertIn("rightArmPivotNode", scene)
+
+    def test_smaller_window_default(self) -> None:
+        import tempfile
+        from companion.config import ConfigManager
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(user_path=Path(tmp) / "config.json")
+            self.assertLessEqual(cfg.get("window.width"), 300)
+            self.assertLessEqual(cfg.get("window.height"), 340)
 
     def test_memory_dialog_lists_and_deletes(self) -> None:
         import os

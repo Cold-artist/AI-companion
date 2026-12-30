@@ -43,17 +43,16 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "right_lace_1", "right_lace_2", "right_lace_3",
     ]
     groups = {
-        "leftLegPivot": {"position": (-0.29, 2.20, 0.0), "parent": None, "models": ["left_upper_trouser"]},
-        "leftKneePivot": {"position": (-0.29, 1.32, 0.0), "parent": "leftLegPivot", "models": left_foot},
-        "rightLegPivot": {"position": (0.29, 2.20, 0.0), "parent": None, "models": ["right_upper_trouser", "swoosh_main", "swoosh_tail"]},
-        "rightKneePivot": {"position": (0.29, 1.32, 0.0), "parent": "rightLegPivot", "models": right_foot},
-        "lowerArmPivot": {"position": (0.66, 3.60, 0.0), "parent": None, "models": ["lower_upper_sleeve", "lower_shoulder", "lower_forearm", "lower_cuff", "hand_resting_at_pocket"]},
-        "raisedArmPivot": {"position": (-0.66, 3.60, 0.0), "parent": None, "models": ["raised_upper_sleeve", "raised_shoulder", "raised_forearm", "raised_cuff", "waving_palm", "wave_finger_1", "wave_finger_2", "wave_finger_3", "wave_finger_4", "wave_fingertip_1", "wave_fingertip_2", "wave_fingertip_3", "wave_fingertip_4", "wave_thumb", "wave_thumb_tip"]},
-        "leftBrowPivot": {"position": (-0.29, 4.94, 0.50), "parent": None, "models": ["eyebrow"]},
-        "rightBrowPivot": {"position": (0.29, 4.94, 0.50), "parent": None, "models": ["eyebrow_001"]},
-        "leftEyePivot": {"position": (-0.29, 4.67, 0.682), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
-        "rightEyePivot": {"position": (0.29, 4.67, 0.682), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
-        "seatPivot": {"position": (0.0, 1.45, 0.0), "parent": None, "models": ["seat_cushion", "seat_leg_1", "seat_leg_2", "seat_leg_3", "seat_leg_4"], "visible": False},
+        "leftLegPivot": {"position": (-0.32, 2.24, 0.0), "parent": None, "models": ["left_upper_trouser"]},
+        "leftKneePivot": {"position": (-0.32, 1.38, 0.0), "parent": "leftLegPivot", "models": left_foot},
+        "rightLegPivot": {"position": (0.32, 2.24, 0.0), "parent": None, "models": ["right_upper_trouser", "swoosh_main"]},
+        "rightKneePivot": {"position": (0.32, 1.38, 0.0), "parent": "rightLegPivot", "models": right_foot},
+        "leftArmPivot": {"position": (0.68, 3.58, 0.0), "parent": None, "models": ["left_upper_sleeve", "left_shoulder", "left_forearm", "left_cuff", "left_hand"]},
+        "rightArmPivot": {"position": (-0.68, 3.58, 0.0), "parent": None, "models": ["right_upper_sleeve", "right_shoulder", "right_forearm", "right_cuff", "right_hand", "right_thumb"]},
+        "leftBrowPivot": {"position": (-0.30, 5.13, 0.545), "parent": None, "models": ["eyebrow"]},
+        "rightBrowPivot": {"position": (0.30, 5.13, 0.545), "parent": None, "models": ["eyebrow_001"]},
+        "leftEyePivot": {"position": (-0.30, 4.80, 0.695), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
+        "rightEyePivot": {"position": (0.30, 4.80, 0.695), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
     }
     source_blocks: dict[str, tuple[int, int, str, tuple[float, float, float]]] = {}
     for group in groups.values():
@@ -128,13 +127,12 @@ def attach_leg_pivots(qml_path: Path) -> None:
     aliases = (
         "    property alias leftLegPivotNode: leftLegPivot\n"
         "    property alias rightLegPivotNode: rightLegPivot\n"
-        "    property alias lowerArmPivotNode: lowerArmPivot\n"
-        "    property alias raisedArmPivotNode: raisedArmPivot\n"
+        "    property alias leftArmPivotNode: leftArmPivot\n"
+        "    property alias rightArmPivotNode: rightArmPivot\n"
         "    property alias leftBrowPivotNode: leftBrowPivot\n"
         "    property alias rightBrowPivotNode: rightBrowPivot\n"
         "    property alias leftEyePivotNode: leftEyePivot\n"
         "    property alias rightEyePivotNode: rightEyePivot\n"
-        "    property alias seatPivotNode: seatPivot\n"
         "    property alias leftKneePivotNode: leftKneePivot\n"
         "    property alias rightKneePivotNode: rightKneePivot\n"
     )

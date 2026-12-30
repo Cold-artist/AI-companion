@@ -1,6 +1,6 @@
 # HANDOFF
 
-**Last updated:** After post-Phase-13 polish — character likeness v2, mouse gaze, memory viewer (all 13 phases complete)
+**Last updated:** After TD-020 — reference character v3 (arms down, no stool), no sitting/sleeping, desktop wandering, smaller window, working wake-word/commands, Bing search (all 13 phases complete)
 **Next agent starts here:** All 13 phases complete plus polish. No further PRD phase exists. Optional next: user acceptance review / further polish requests.
 
 ---
@@ -29,7 +29,7 @@
 
 Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app:
 
-- **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip.
+- **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip, 260×300 default, walks around the desktop (left/right/up/down) with a walk cycle, turns toward the cursor.
 - **System tray** — hide/show, open chat, exit.
 - **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, **Open application**, **Search files**, hide, exit.
 - **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
@@ -37,11 +37,11 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
-- **Post-Phase-13 polish (TD-019)** — 3D character rebuilt to match the reference (chibi big head, wavy center-parted hair, black sunglasses, smile, bomber jacket over hoodie, grey sweatpants with white swoosh, black-white sneakers, waving hand, hand in pocket) — 110 Balsam meshes. Mouse-gaze added (character turns toward cursor). Memory viewer dialog added to tray/context menus (view/delete memories). Chat window auto-opens on voice input and replies. Live chat reply with `qwen2.5:3b` verified.
+- **Character v3 + fixes (TD-020)** — reference-matched character with both arms resting naturally (no waving hand, no stool), 94 Balsam meshes, scale 0.68, only idle/walking/listening/talking states (no sitting/sleeping/waking). Overlay window wanders across the desktop in 3D; mouse-gaze kept. Voice fixed: CPU Whisper fallback, 4 s wake windows with prompt gate, phonetic matching for "hey shubh" variants, one-breath commands, wake-prefix stripping, working VAD-free transcription. Automation opens sites ("open up my youtube"). Online search uses Bing (DuckDuckGo returned 403) and adds job-board links for job requests. 117/117 tests pass.
 - **Stability fixes (Phase 13)** — Piper TTS loads and speaks again with piper-tts 1.9.3 (`download_voice` + `PiperVoice.load` + `synthesize()`); character framing improved (scale 0.95, camera z=10.5); GPU antialiasing set to Medium; `ai.keep_alive` config (default 5m) passed to Ollama; TTS voice downloaded to `data/piper_models/`. Verified by running the app and checking a desktop screenshot: character visible and larger, log clean with Piper loaded.
-- **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned/sleepy), sleeps after 5 min idle and wakes on interaction, occasional idle posture changes, reacts to app activity (sitting for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
+- **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned), never sleeps or sits, reacts to app activity (happy for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
 - **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
-- **Online intelligence (Phase 10)** — detects internet availability; searches DuckDuckGo HTML (no API key); optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
+- **Online intelligence (Phase 10)** — detects internet availability; searches Bing HTML (no API key; DuckDuckGo HTML is a fallback because it returns 403), adds job-board search links for job requests; optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
 
 ---
 

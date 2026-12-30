@@ -1,9 +1,10 @@
 """Behaviour Engine — Phase 12.
 
 Responsibilities (PRD §11, Phase 12):
-- Mood management (neutral, happy, curious, concerned, sleepy).
-- Idle behaviour: wake, greet, sleep after inactivity, occasional posture changes.
-- Greetings on startup and after waking.
+- Mood management (neutral, happy, curious, concerned).
+- Greeting on startup.
+- Natural idle behaviour: the character stays awake and looks around; desktop
+  walking is driven by the UI window, not here.
 - Autonomous reactions to app activity (coding, media, gaming, calls).
 - Break reminders during long working sessions.
 - Activity-based behaviour.
@@ -31,31 +32,22 @@ from typing import Callable
 logger = logging.getLogger("companion.behaviour")
 
 # Moods map to existing QML expressions
-MOODS = ("neutral", "happy", "curious", "concerned", "sleepy")
+MOODS = ("neutral", "happy", "curious", "concerned")
 MOOD_EXPRESSION = {
     "neutral": "neutral",
     "happy": "happy",
     "curious": "curious",
     "concerned": "concerned",
-    "sleepy": "sleepy",
 }
 
 # App categories where the companion should stay quiet
 _QUIET_CATEGORIES = {"media", "game", "communication"}
 _WORK_CATEGORIES = {"code_editor", "document", "spreadsheet", "terminal", "pdf"}
 
-# Idle postures cycled when the user is not interacting
-_IDLE_POSTURES = ["idle", "sitting", "idle", "walking"]
-
 GREETINGS = [
     "Hey! I'm here if you need anything.",
     "Hello! Ready when you are.",
     "Hi there! How can I help today?",
-]
-
-WAKE_MESSAGES = [
-    "I'm awake again.",
-    "Welcome back!",
 ]
 
 BREAK_MESSAGE = (
@@ -93,8 +85,6 @@ class BehaviourEngine:
         self._autonomous = bool(config.get("behaviour.autonomous_reactions", True)) if config else True
         self._break_enabled = bool(config.get("behaviour.break_reminders", True)) if config else True
         self._break_minutes = float(config.get("behaviour.break_reminder_minutes", 60)) if config else 60.0
-        self._sleep_after = float(config.get("behaviour.sleep_after_sec", 300)) if config else 300.0
-        self._posture_sec = float(config.get("behaviour.idle_posture_sec", 90)) if config else 90.0
         self._tick_sec = float(config.get("behaviour.tick_sec", 10)) if config else 10.0
 
         now = time.time()
@@ -103,13 +93,10 @@ class BehaviourEngine:
         self._mood = "neutral"
         self._mood_until = 0.0
         self._last_interaction = now
-        self._last_posture_change = now
         self._last_break_reminder = now
         self._worked_seconds = 0.0
         self._celebrate_until = 0.0
-        self._posture_index = 0
         self._greet_pending = False
-        self._sleeping = False
         self._last_category = "idle"
         self._last_tick = now
 
@@ -130,7 +117,6 @@ class BehaviourEngine:
         now = time.time()
         self._last_interaction = now
         self._last_tick = now
-        self._last_posture_change = now
         self._last_break_reminder = now
         self._greet_pending = self._greeting_enabled
         if self._app_awareness is not None:
@@ -163,9 +149,9 @@ class BehaviourEngine:
     # Callback helpers
     # ------------------------------------------------------------------
 
-    def _emit_state(self, state: str) -> None:
+    def _emit_state(self, state: str, force: bool = False) -> None:
         with self._lock:
-            if self._state == state:
+            if self._state == state and not force:
                 return
             self._state = state
         logger.debug("Behaviour state → %s", state)
@@ -214,7 +200,8 @@ class BehaviourEngine:
 
     @property
     def is_sleeping(self) -> bool:
-        return self._sleeping
+        # Kept for API compatibility; the companion never sleeps.
+        return False
 
     # ------------------------------------------------------------------
     # Mood management
@@ -237,15 +224,7 @@ class BehaviourEngine:
         """Call when the user interacts (chat, voice, click)."""
         with self._lock:
             self._last_interaction = time.time()
-            was_sleeping = self._sleeping
-            self._sleeping = False
-        if was_sleeping:
-            self._emit_expression("happy")
-            self._emit_state("waking")
-            if self._greeting_enabled:
-                self._emit_message(random.choice(WAKE_MESSAGES))
-        else:
-            self._emit_state("idle")
+        self._emit_state("idle", force=True)
 
     def notify_task_completed(self) -> None:
         """Celebrate a finished task."""
@@ -261,7 +240,7 @@ class BehaviourEngine:
     def greet(self) -> str:
         """Send a greeting and return it."""
         message = random.choice(GREETINGS)
-        self._emit_state("waking")
+        self._emit_state("idle", force=True)
         self._emit_expression("happy")
         self._emit_message(message)
         return message
@@ -276,15 +255,13 @@ class BehaviourEngine:
             return
         category = (info or {}).get("category", "other")
         self._last_category = category
-        if self._sleeping:
-            return
         if category in ("media", "game"):
-            self._emit_state("sitting")
             self._emit_expression("happy")
+            self._emit_state("idle")
         elif category in _WORK_CATEGORIES:
+            # Watch the user work with a curious look
             self._emit_expression("curious")
-            if self._state in ("sitting", "walking"):
-                self._emit_state("idle")
+            self._emit_state("idle")
         elif category == "communication":
             # Busy in a call or chat — stay quiet
             self._emit_expression("neutral")
@@ -304,7 +281,6 @@ class BehaviourEngine:
             self._last_tick = now
             idle_for = now - self._last_interaction
             celebrate = now < self._celebrate_until
-            sleeping = self._sleeping
             mood_expired = self._mood != "neutral" and now >= self._mood_until
 
         # First tick after start: greet the user
@@ -323,18 +299,6 @@ class BehaviourEngine:
         if not celebrate and self._expression == "happy" and self._mood == "neutral":
             self._emit_expression("neutral")
             self._emit_state("idle")
-
-        # Sleep after prolonged inactivity
-        if not sleeping and idle_for >= self._sleep_after:
-            with self._lock:
-                self._sleeping = True
-            self._emit_expression("sleepy")
-            self._emit_state("sleeping")
-            logger.info("Companion fell asleep after %.0f s of inactivity.", idle_for)
-            return
-
-        if sleeping:
-            return
 
         if celebrate:
             return
@@ -361,16 +325,3 @@ class BehaviourEngine:
             self._emit_message(BREAK_MESSAGE)
             self._emit_state("talking")
             return
-
-        # Occasionally change idle posture
-        if (
-            self._autonomous
-            and category not in _QUIET_CATEGORIES
-            and idle_for >= 30
-            and now - self._last_posture_change >= self._posture_sec
-        ):
-            with self._lock:
-                self._last_posture_change = now
-                posture = _IDLE_POSTURES[self._posture_index % len(_IDLE_POSTURES)]
-                self._posture_index += 1
-            self._emit_state(posture)

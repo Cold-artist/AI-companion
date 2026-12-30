@@ -21,10 +21,13 @@ class DraggableCharacterView(QQuickWidget):
     def __init__(self) -> None:
         super().__init__()
         self._drag_offset: QPoint | None = None
+        # True while the user drags the character; app pauses wandering then.
+        self.dragging = False
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_offset = event.globalPosition().toPoint() - self.window().frameGeometry().topLeft()
+            self.dragging = True
             event.accept()
             return
         super().mousePressEvent(event)
@@ -38,6 +41,7 @@ class DraggableCharacterView(QQuickWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         self._drag_offset = None
+        self.dragging = False
         super().mouseReleaseEvent(event)
 
 

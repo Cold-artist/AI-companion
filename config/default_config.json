@@ -13,8 +13,8 @@
     "scale": 1.0
   },
   "window": {
-    "width": 420,
-    "height": 400,
+    "width": 260,
+    "height": 300,
     "remember_position": true,
     "x": null,
     "y": null
@@ -30,7 +30,7 @@
   },
   "voice": {
     "wake_phrase": "hey shubh",
-    "wake_window_sec": 2.0,
+    "wake_window_sec": 4.0,
     "record_seconds": 8,
     "tts_enabled": true,
     "whisper_model": "tiny"
