@@ -1,13 +1,13 @@
 import QtQuick
 import QtQuick3D
 import QtQuick3D.AssetUtils
+import "character_asset"
 
 Rectangle {
     id: sceneRoot
     property string animationState: "idle"
-    property string assetStatus: character.status === RuntimeLoader.Success
-        ? "loaded"
-        : (character.status === RuntimeLoader.Error ? character.errorString : "loading")
+    property bool useBalsamComponent: true
+    property string assetStatus: useBalsamComponent ? "balsam-component" : runtimeCharacter.errorString
     color: "#25282d"
 
     onAnimationStateChanged: {
@@ -17,16 +17,16 @@ Rectangle {
             character.eulerRotation = Qt.vector3d(0, 0, 0)
             character.scale = Qt.vector3d(0.82, 0.82, 0.82)
         } else if (animationState === "sitting") {
-            character.position = Qt.vector3d(0, 0, -0.42)
-            character.eulerRotation = Qt.vector3d(8, 0, 0)
-            character.scale = Qt.vector3d(0.82, 0.82, 0.70)
+            character.position = Qt.vector3d(0, -0.42, 0)
+            character.eulerRotation = Qt.vector3d(0, 0, 8)
+            character.scale = Qt.vector3d(0.82, 0.70, 0.82)
         } else if (animationState === "sleeping") {
-            character.position = Qt.vector3d(0, 0, -1.28)
-            character.eulerRotation = Qt.vector3d(0, 82, 0)
+            character.position = Qt.vector3d(0, -1.28, 0)
+            character.eulerRotation = Qt.vector3d(0, 0, 82)
             character.scale = Qt.vector3d(0.82, 0.82, 0.82)
         } else if (animationState === "waking") {
-            character.position = Qt.vector3d(0, 0, -1.28)
-            character.eulerRotation = Qt.vector3d(0, 82, 0)
+            character.position = Qt.vector3d(0, -1.28, 0)
+            character.eulerRotation = Qt.vector3d(0, 0, 82)
             character.scale = Qt.vector3d(0.82, 0.82, 0.82)
         }
     }
@@ -45,11 +45,10 @@ Rectangle {
 
         PerspectiveCamera {
             id: camera
-            position: Qt.vector3d(0, -6.5, 2.3)
+            position: Qt.vector3d(0, 2.3, -6.5)
             clipNear: 0.1
             clipFar: 100
             fieldOfView: 36
-            eulerRotation.x: 90
         }
 
         DirectionalLight {
@@ -61,10 +60,10 @@ Rectangle {
             brightness: 0.7
         }
 
-        RuntimeLoader {
+        Shubh_companion {
             id: character
-            objectName: "characterRuntimeLoader"
-            source: characterModelUrl
+            objectName: "balsamCharacter"
+            visible: sceneRoot.useBalsamComponent
             scale: Qt.vector3d(0.82, 0.82, 0.82)
 
             Behavior on position { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
@@ -74,8 +73,8 @@ Rectangle {
             Model {
                 id: expressionMouth
                 source: "#Sphere"
-                position: Qt.vector3d(0, -0.385, 3.02)
-                scale: Qt.vector3d(0.11, 0.025, sceneRoot.animationState === "talking" ? 0.075 : 0.018)
+                position: Qt.vector3d(0, 3.02, 0.385)
+                scale: Qt.vector3d(0.11, sceneRoot.animationState === "talking" ? 0.075 : 0.018, 0.025)
                 materials: PrincipledMaterial {
                     baseColor: "#321c18"
                     roughness: 0.8
@@ -95,13 +94,13 @@ Rectangle {
                 loops: Animation.Infinite
                 ParallelAnimation {
                     NumberAnimation { target: character; property: "position.x"; from: -0.055; to: 0.055; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character; property: "position.z"; from: 0; to: 0.075; duration: 250; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: character; property: "position.y"; from: 0; to: 0.075; duration: 250; easing.type: Easing.OutQuad }
                     NumberAnimation { target: character; property: "eulerRotation.x"; from: -2; to: 2; duration: 250; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character; property: "eulerRotation.z"; from: -1.5; to: 1.5; duration: 250; easing.type: Easing.InOutSine }
                 }
                 ParallelAnimation {
                     NumberAnimation { target: character; property: "position.x"; from: 0.055; to: -0.055; duration: 250; easing.type: Easing.InOutSine }
-                    NumberAnimation { target: character; property: "position.z"; from: 0.075; to: 0; duration: 250; easing.type: Easing.InQuad }
+                    NumberAnimation { target: character; property: "position.y"; from: 0.075; to: 0; duration: 250; easing.type: Easing.InQuad }
                     NumberAnimation { target: character; property: "eulerRotation.x"; from: 2; to: -2; duration: 250; easing.type: Easing.InOutSine }
                     NumberAnimation { target: character; property: "eulerRotation.z"; from: 1.5; to: -1.5; duration: 250; easing.type: Easing.InOutSine }
                 }
@@ -110,8 +109,8 @@ Rectangle {
             SequentialAnimation {
                 running: sceneRoot.animationState === "waking"
                 ParallelAnimation {
-                    NumberAnimation { target: character; property: "position.z"; from: -1.28; to: 0; duration: 1100; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: character; property: "eulerRotation.y"; from: 82; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: character; property: "position.y"; from: -1.28; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: character; property: "eulerRotation.z"; from: 82; to: 0; duration: 1100; easing.type: Easing.OutCubic }
                 }
                 ScriptAction { script: sceneRoot.animationState = "idle" }
             }
@@ -123,6 +122,16 @@ Rectangle {
                 NumberAnimation { from: -1.5; to: 1.5; duration: 700; easing.type: Easing.InOutSine }
                 NumberAnimation { from: 1.5; to: -1.5; duration: 700; easing.type: Easing.InOutSine }
             }
+        }
+
+        // Keep direct GLB loading available until the generated component is
+        // proven in-app. It can be selected by setting useBalsamComponent=false.
+        RuntimeLoader {
+            id: runtimeCharacter
+            objectName: "characterRuntimeLoader"
+            visible: !sceneRoot.useBalsamComponent
+            source: characterModelUrl
+            scale: Qt.vector3d(0.82, 0.82, 0.82)
         }
     }
 

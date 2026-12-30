@@ -179,3 +179,12 @@ Chronological, permanent record of explicit user instructions, requirements, cor
 > hey next go with other step i htink still we have tokens
 
 **Requirement:** Continue the next focused task in the active Phase 3 animation work.
+
+---
+
+## Entry 17 — 2026-12-30 (Proceed with the Next Step)
+
+**User Prompt (verbatim):**
+> move to next step
+
+**Requirement:** Continue the next focused Phase 3 task.

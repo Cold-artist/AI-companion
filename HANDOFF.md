@@ -5,18 +5,19 @@
 - Phase 1 — Project Foundation: **complete**.
 - Phase 2 — Character Integration: **complete** (editable procedural Blender model, GLB export, native Qt Quick 3D runtime loading).
 - Phase 3 — Character Animations: **active**. Several selectable prototype states exist; rigged animation quality and expression coverage remain incomplete.
-- Git: `main` is synced with `origin/main` at commit `2263c40` (`Add talking facial expression to character`). Working tree was clean before this handoff edit.
+- Git: previous checkpoint was `c3c4f61`; this Balsam integration is the current uncommitted task.
 
 ## Last Completed Task
 
-- Investigated how to implement a real limb walk cycle. Qt Quick 3D `RuntimeLoader` loads GLB content but does not expose imported animation playback in its documented API.
-- Verified the installed Balsam tool converts the GLB to a QML component with named part-level `Model` objects (683-line QML plus 60 mesh files). The experiment is only in gitignored `data/quick3d_test/`.
-- This establishes Balsam-generated QML as the next rig/animation route; no temporary conversion output is tracked.
+- Added reproducible `assets/character/convert_for_qt.py` using the installed Balsam tool.
+- Generated and brought the QML component plus 60 mesh assets into `src/companion/ui/character_asset/`.
+- Switched the preview to the Balsam-generated component while retaining RuntimeLoader as a selectable fallback.
+- Verified native QML component is `Ready`, state cycle completes with zero QML errors, app smoke test exits 0, and all 6 tests pass.
 
 ## Current Implementation
 
 - Blender source: `assets/character/create_character.py`; generated runtime model: `assets/character/shubh_companion.glb`.
-- Rendering stack: Blender 5.3.1 exports GLB; PySide6 6.12.1 Qt Quick 3D `RuntimeLoader` loads it in `src/companion/ui/character_scene.qml`.
+- Rendering stack: Blender 5.3.1 exports GLB; `assets/character/convert_for_qt.py` uses PySide6 Balsam to generate the tracked QML/mesh component loaded by `src/companion/ui/character_scene.qml`. RuntimeLoader remains as fallback.
 - `src/companion/character_view.py` creates the QQuickWidget and left-dragging the view moves its host window.
 - `src/companion/app.py` embeds the preview and offers Idle, Walking, Sitting, Sleeping, Waking, Listening, Talking in a state selector.
 - QML currently animates the whole model (idle sway, walking bob/rock, sleeping/waking transforms); sitting is a compressed whole-model pose. These are prototypes, not a skeletal gait or rigged poses.
@@ -32,7 +33,7 @@
 
 ## Exact Next Task
 
-Continue Phase 3 only. Create a reproducible Balsam conversion step for `assets/character/shubh_companion.glb`, bring the generated QML component and required `.mesh` assets into the app (not `data/`), and group the named leg/arm models under pivot nodes. Then implement and verify a real walk-cycle animation. Preserve the current RuntimeLoader fallback, other animation states, and drag movement until the generated component is proven stable. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. In the Balsam-generated component, group named leg and arm models under pivot nodes, preserving their world transforms. Animate one leg pair as a real gait and verify it in the preview before adding arms/other states. Keep RuntimeLoader fallback, state selector, and drag movement working. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 
@@ -41,6 +42,7 @@ Continue Phase 3 only. Create a reproducible Balsam conversion step for `assets/
 - Qt Quick 3D state sequence (walking, sitting, sleeping, waking, listening, talking, idle) — model loaded, no QML errors.
 - Talking/Listening facial transition — model loaded, no QML errors.
 - Balsam CLI conversion of the GLB — generated a QML component and 60 mesh assets under ignored `data/quick3d_test/`.
+- Reproducible Balsam-generated component in the app — `Ready`, state cycle valid, no QML errors.
 - Drag pointer-delta check — host window position updated by expected delta.
 
 ## Dependencies and Environment
