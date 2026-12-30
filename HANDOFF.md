@@ -12,7 +12,7 @@
 - Phase 2 model/reference/render integration completed with an editable Blender source and generated character GLB.
 - Qt Quick 3D `RuntimeLoader` integration verified: widget `Ready`, asset `loaded`, zero QML errors.
 - User-requested left-drag movement moves the host window; pointer-delta behavior was verified.
-- Phase 3: selectable idle, walking, sitting, sleeping, waking, listening, and talking states; walking has synchronized lateral shift, vertical step, and torso rock; each active state has a visible preview cue.
+- Phase 3: selectable idle, walking, sitting, sleeping, waking, listening, and talking states; walking has synchronized lateral shift, vertical step, and torso rock; each active state has a visible preview cue. Talking now opens a 3D mouth shape.
 - Blender 5.3.1 and PySide6-Addons 6.12.1 verified in the Python 3.14 environment.
 - All 6 existing foundation tests pass.
 
@@ -78,7 +78,7 @@
   - Native Windows Qt GUI smoke test (`520x599`, `exit 0`, clean close).
   - Native Qt Quick 3D loader test: `Ready`, `loaded`, zero QML errors.
   - Drag-handler pointer-delta test: host window moved by expected coordinates.
-- State-cycle QML test: walking → sitting → sleeping → waking → listening → talking → idle completed with zero QML errors and the GLB remained loaded; state cue QML also validated.
+- State-cycle QML test: all seven states completed with zero QML errors and the GLB remained loaded; talking/listening transitions with the facial mouth shape also validated.
 - **Failed:** None.
 - **Untested:** Full end-to-end animation quality and direct user interaction on the desktop; current poses animate the model root, not a rigged limb gait.
 

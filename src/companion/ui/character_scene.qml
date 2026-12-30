@@ -71,6 +71,18 @@ Rectangle {
             Behavior on eulerRotation { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
             Behavior on scale { Vector3dAnimation { duration: 450; easing.type: Easing.InOutCubic } }
 
+            Model {
+                id: expressionMouth
+                source: "#Sphere"
+                position: Qt.vector3d(0, -0.385, 3.02)
+                scale: Qt.vector3d(0.11, 0.025, sceneRoot.animationState === "talking" ? 0.075 : 0.018)
+                materials: PrincipledMaterial {
+                    baseColor: "#321c18"
+                    roughness: 0.8
+                }
+                Behavior on scale { Vector3dAnimation { duration: 180; easing.type: Easing.InOutSine } }
+            }
+
             SequentialAnimation on eulerRotation.y {
                 running: sceneRoot.animationState === "idle"
                 loops: Animation.Infinite

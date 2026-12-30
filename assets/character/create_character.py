@@ -154,7 +154,6 @@ for side in (-1, 1):
     uv("eyebrow", (side * 0.15, -0.29, 3.46), (0.13, 0.035, 0.045), HAIR)
 box("sunglasses bridge", (0, -0.35, 3.30), (0.09, 0.045, 0.045), GLASSES, 0.02)
 uv("nose", (0, -0.34, 3.17), (0.075, 0.09, 0.11), SKIN)
-link("smile", (-0.11, -0.309, 3.02), (0.11, -0.309, 3.02), 0.018, HAIR)
 
 # Small, unobtrusive eye-level and studio defaults are not exported as scene clutter.
 bpy.ops.object.select_all(action="SELECT")
