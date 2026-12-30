@@ -1,22 +1,13 @@
-"""AI Brain — Phase 5: Ollama local inference with offline-first design.
+"""AI Brain — Phase 5+7: Ollama local inference with memory context injection.
 
 Responsibilities (Module 3 per PRD §15.2):
-- Maintain multi-turn conversation context.
+- Maintain multi-turn in-session conversation context.
+- Inject persistent memory context from MemoryEngine into every prompt.
 - Send requests to the local Ollama REST API (http://127.0.0.1:11434).
 - Detect Ollama availability; degrade gracefully when it is not running.
 - Route requests to the correct handler (currently: local LLM only).
 - Run inference in a background thread so the Qt UI stays responsive.
-- Emit a Qt signal with the response text when inference completes.
-
-Design decisions:
-- Uses stdlib `urllib` only — no ollama-python package needed (keeps
-  zero-budget dependency count minimal; `requests` already in venv but
-  urllib avoids one extra import at module level).
-- Conversation context is kept as a list of {"role":…,"content":…} dicts
-  matching the Ollama /api/chat message format.
-- Context window is capped at MAX_CONTEXT_TURNS turns (configurable) to
-  avoid exceeding model context limits on the user's hardware.
-- Inference runs in a QThread so the PySide6 event loop is never blocked.
+- Save every exchange to MemoryEngine for cross-session persistence.
 """
 
 from __future__ import annotations
@@ -138,30 +129,24 @@ class AiBrain:
 
     Usage::
 
-        brain = AiBrain(config)
-        brain.start()                # resolves model; non-blocking
+        brain = AiBrain(config, memory=mem_engine)
+        brain.start()
 
         def on_response(text, error):
-            if error:
-                print("Error:", error)
-            else:
-                print("AI:", text)
+            ...
 
         brain.send_message("Hello!", callback=on_response)
         brain.stop()
-
-    The *callback* is called from a background thread.  Qt slots that update
-    the UI must use ``QMetaObject.invokeMethod`` or a queued signal to hop
-    back to the main thread — see ``chat_panel.py``.
     """
 
-    def __init__(self, config=None) -> None:
+    def __init__(self, config=None, memory=None) -> None:
         self._config = config
+        self._memory = memory   # MemoryEngine | None
         self._model: str | None = None
         self._context: list[dict] = []
         self._lock = threading.Lock()
         self._running = False
-        self.status: str = "idle"   # "idle" | "ready" | "thinking" | "offline"
+        self.status: str = "idle"
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -261,8 +246,23 @@ class AiBrain:
             if len(self._context) > max_messages:
                 self._context = self._context[-max_messages:]
 
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + list(self._context)
+            # Build system prompt — inject persistent memory context if available
+            system_content = SYSTEM_PROMPT
+            if self._memory is not None:
+                mem_ctx = self._memory.get_context_for_prompt(
+                    self._memory.session_id, recent_turns=4
+                )
+                if mem_ctx.strip():
+                    system_content = SYSTEM_PROMPT + "\n\n" + mem_ctx
 
+            messages = [{"role": "system", "content": system_content}] + list(self._context)
+
+        # Persist user message to memory
+        if self._memory is not None:
+            try:
+                self._memory.add_message(self._memory.session_id, "user", user_text)
+            except Exception as exc:
+                logger.warning("Failed to save user message to memory: %s", exc)
         payload = {
             "model": self._model,
             "messages": messages,
@@ -292,6 +292,15 @@ class AiBrain:
 
         with self._lock:
             self._context.append({"role": "assistant", "content": assistant_text})
+
+        # Persist assistant response to memory
+        if self._memory is not None:
+            try:
+                self._memory.add_message(
+                    self._memory.session_id, "assistant", assistant_text
+                )
+            except Exception as exc:
+                logger.warning("Failed to save assistant message to memory: %s", exc)
 
         logger.debug("AI response: %d chars", len(assistant_text))
         callback(assistant_text, None)

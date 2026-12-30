@@ -20,7 +20,6 @@ from companion.config import ConfigManager, PROJECT_ROOT
 from companion.errors import install_exception_hook
 from companion.modules.ai_brain import AiBrain
 
-
 # ---------------------------------------------------------------------------
 # Tray icon: generate a small coloured icon programmatically (no asset file
 # required) so the tray works out-of-the-box on a fresh checkout.
@@ -416,15 +415,26 @@ def run_gui(
     logger.info("Desktop overlay started (%dx%d).", window.width(), window.height())
 
     # -----------------------------------------------------------------------
-    # Phase 5/6 — AI Brain + Voice Engine + Chat Panel
+    # Phase 5/6/7 — Memory + AI Brain + Voice Engine + Chat Panel
     # -----------------------------------------------------------------------
     if auto_close_ms is None:
-        brain = AiBrain(config)
+        from companion.modules.memory_engine import MemoryEngine
+        memory = MemoryEngine(config)
+        memory.start()
+
+        brain = AiBrain(config, memory=memory)
         brain.start()
 
         from companion.modules.voice_engine import VoiceEngine
         voice = VoiceEngine(config)
         voice.start()
+
+        # Clean shutdown for memory + voice
+        def _on_about_to_quit() -> None:
+            voice.stop()
+            memory.stop()
+            brain.stop()
+        app.aboutToQuit.connect(_on_about_to_quit)
 
         # Start wake-word detection after a short delay so models can load
         def _start_wakeword() -> None:

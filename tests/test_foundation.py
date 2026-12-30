@@ -376,5 +376,102 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         self.assertTrue(callable(PiperVoice))
 
 
+class TestPhase7MemoryEngine(unittest.TestCase):
+    """Unit tests for the SQLite memory engine."""
+
+    def _make_engine(self):
+        import tempfile
+        from pathlib import Path
+        from companion.modules.memory_engine import MemoryEngine
+        tmp = tempfile.mkdtemp()
+        engine = MemoryEngine(db_path=Path(tmp) / "test_memory.db")
+        engine.start()
+        return engine
+
+    def test_start_creates_db(self) -> None:
+        engine = self._make_engine()
+        self.assertTrue(engine.db_path.exists())
+        engine.stop()
+
+    def test_add_and_get_message(self) -> None:
+        engine = self._make_engine()
+        engine.add_message("s1", "user", "hello")
+        engine.add_message("s1", "assistant", "hi there")
+        msgs = engine.get_conversation("s1")
+        self.assertEqual(len(msgs), 2)
+        self.assertEqual(msgs[0]["role"], "user")
+        self.assertEqual(msgs[1]["content"], "hi there")
+        engine.stop()
+
+    def test_clear_conversation(self) -> None:
+        engine = self._make_engine()
+        engine.add_message("s1", "user", "one")
+        engine.add_message("s1", "user", "two")
+        deleted = engine.clear_conversation("s1")
+        self.assertEqual(deleted, 2)
+        self.assertEqual(engine.get_conversation("s1"), [])
+        engine.stop()
+
+    def test_set_and_get_memory(self) -> None:
+        engine = self._make_engine()
+        engine.set_memory("personal", "name", "Shubh", pinned=True)
+        item = engine.get_memory("personal", "name")
+        self.assertIsNotNone(item)
+        self.assertEqual(item["value"], "Shubh")
+        self.assertEqual(item["pinned"], 1)
+        engine.stop()
+
+    def test_upsert_memory(self) -> None:
+        engine = self._make_engine()
+        engine.set_memory("project", "current", "AI Companion")
+        engine.set_memory("project", "current", "AI Companion v2")
+        items = engine.list_memory(category="project")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["value"], "AI Companion v2")
+        engine.stop()
+
+    def test_delete_memory(self) -> None:
+        engine = self._make_engine()
+        item_id = engine.set_memory("task", "buy milk", "today")
+        result = engine.delete_memory(item_id)
+        self.assertTrue(result)
+        self.assertIsNone(engine.get_memory("task", "buy milk"))
+        engine.stop()
+
+    def test_list_pinned_only(self) -> None:
+        engine = self._make_engine()
+        engine.set_memory("personal", "name", "Shubh", pinned=True)
+        engine.set_memory("general", "note", "not pinned", pinned=False)
+        pinned = engine.list_memory(pinned_only=True)
+        self.assertEqual(len(pinned), 1)
+        self.assertEqual(pinned[0]["key"], "name")
+        engine.stop()
+
+    def test_context_for_prompt_includes_pinned(self) -> None:
+        engine = self._make_engine()
+        engine.set_memory("personal", "name", "Shubh", pinned=True)
+        ctx = engine.get_context_for_prompt("sess-x")
+        self.assertIn("Shubh", ctx)
+        engine.stop()
+
+    def test_all_sessions(self) -> None:
+        engine = self._make_engine()
+        engine.add_message("sess-a", "user", "hi")
+        engine.add_message("sess-b", "user", "hello")
+        sessions = engine.get_all_sessions()
+        self.assertIn("sess-a", sessions)
+        self.assertIn("sess-b", sessions)
+        engine.stop()
+
+    def test_clear_all_memory(self) -> None:
+        engine = self._make_engine()
+        engine.set_memory("general", "k1", "v1")
+        engine.set_memory("general", "k2", "v2")
+        deleted = engine.clear_memory()
+        self.assertEqual(deleted, 2)
+        self.assertEqual(engine.list_memory(), [])
+        engine.stop()
+
+
 if __name__ == "__main__":
     unittest.main()
