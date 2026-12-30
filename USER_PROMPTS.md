@@ -299,3 +299,16 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - QML: pulsing aura around the character while listening; removed the Listening/Speaking text plate. App plays a short two-tone chime on listen start; animation idle state now applied correctly.
 - Automation: filler cleanup; YouTube/Google search and "play X on youtube"; folders/files; media/volume keys; screenshot; show desktop, lock, copy/paste/undo/save, tabs, scroll; time/date. Updated AI system prompt to know its capabilities and answer briefly for speech.
 - 117/117 tests pass. Command routing checked with mocks; QML loaded clean in smoke run. Updated TECHNICAL_DECISIONS.md (TD-021). Committed and pushed to `origin/main`.
+
+---
+
+## Entry 42 — 2026-12-30 (Wake word shows the hidden companion again)
+
+**User Prompt (verbatim):** `so hAVE U CCOMPLETED WHAT  igive and also i want if i press or remove the companion just by if i say hey shubh it should display again .`
+
+**Requirement:** Confirm the earlier six fixes are done; make saying "hey shubh" show the companion again after it is hidden or minimized.
+
+**Action:**
+- Connected the listen-start/wake signal to `_show_on_wake()` in `app.py`: restores a minimized window with `showNormal()`, shows a hidden window, and raises/activates it.
+- 117/117 tests pass. Updated HANDOFF.md and TECHNICAL_DECISIONS.md (TD-022). Committed and pushed to `origin/main`.
+- Noted limit: "Exit companion" quits the app, so wake detection is off after a full exit; "Hide companion" keeps the app listening in the tray.

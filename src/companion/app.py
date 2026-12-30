@@ -590,6 +590,18 @@ def run_gui(
         chat.animation_state_changed.connect(_on_anim_state)
         chat.listening_started.connect(_play_listen_chime)
 
+        # Saying the wake word brings the companion back if it was hidden.
+        def _show_on_wake() -> None:
+            if window.isMinimized():
+                window.showNormal()
+            elif not window.isVisible():
+                window.show()
+                logger.info("Companion shown by wake word.")
+            window.raise_()
+            window.activateWindow()
+
+        chat.listening_started.connect(_show_on_wake)
+
         # One-time fixed greeting when the companion starts (spoken once,
         # only after TTS is ready). It never speaks on its own after this.
         def _startup_greeting() -> None:
