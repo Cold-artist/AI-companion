@@ -17,6 +17,8 @@ Rectangle {
     color: "#25282d"
 
     onAnimationStateChanged: {
+        if (sceneRoot.useBalsamComponent)
+            character.seatPivotNode.visible = animationState === "sitting"
         if (animationState === "idle" || animationState === "walking"
                 || animationState === "listening" || animationState === "talking") {
             activeCharacter.position = Qt.vector3d(0, 0, 0)

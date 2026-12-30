@@ -12,6 +12,7 @@ Node {
     property alias rightBrowPivotNode: rightBrowPivot
     property alias leftEyePivotNode: leftEyePivot
     property alias rightEyePivotNode: rightEyePivot
+    property alias seatPivotNode: seatPivot
     property alias leftKneePivotNode: leftKneePivot
     property alias rightKneePivotNode: rightKneePivot
 
@@ -85,6 +86,14 @@ Node {
         id: black_sneakers_material
         objectName: "black sneakers"
         baseColor: "#ff2c3038"
+        roughness: 0.7200000286102295
+        cullMode: PrincipledMaterial.NoCulling
+        alphaMode: PrincipledMaterial.Opaque
+    }
+    PrincipledMaterial {
+        id: stool_wood_material
+        objectName: "stool wood"
+        baseColor: "#ff907661"
         roughness: 0.7200000286102295
         cullMode: PrincipledMaterial.NoCulling
         alphaMode: PrincipledMaterial.Opaque
@@ -698,11 +707,66 @@ Node {
 
 
 
+        Node {
+            id: seatPivot
+            objectName: "seatPivot"
+            position: Qt.vector3d(0.0, 1.47, 0.28)
+            visible: false
+            Model {
+                id: seat_cushion
+                objectName: "seat cushion"
+                position: Qt.vector3d(0, 0, -0.28)
+                source: "meshes/cube_022_mesh.mesh"
+                materials: [
+                    stool_wood_material
+                ]
+            }
+            Model {
+                id: seat_leg_1
+                objectName: "seat leg 1"
+                position: Qt.vector3d(-0.34, -0.69, -0.08)
+                source: "meshes/cube_023_mesh.mesh"
+                materials: [
+                    stool_wood_material
+                ]
+            }
+            Model {
+                id: seat_leg_2
+                objectName: "seat leg 2"
+                position: Qt.vector3d(0.34, -0.69, -0.08)
+                source: "meshes/cube_024_mesh.mesh"
+                materials: [
+                    stool_wood_material
+                ]
+            }
+            Model {
+                id: seat_leg_3
+                objectName: "seat leg 3"
+                position: Qt.vector3d(-0.34, -0.69, -0.48)
+                source: "meshes/cube_025_mesh.mesh"
+                materials: [
+                    stool_wood_material
+                ]
+            }
+            Model {
+                id: seat_leg_4
+                objectName: "seat leg 4"
+                position: Qt.vector3d(0.34, -0.69, -0.48)
+                source: "meshes/cube_026_mesh.mesh"
+                materials: [
+                    stool_wood_material
+                ]
+            }
+        }
+
+
+
+
         Model {
             id: sunglasses_bridge
             objectName: "sunglasses bridge"
             position: Qt.vector3d(0, 3.3, 0.35)
-            source: "meshes/cube_024_mesh.mesh"
+            source: "meshes/cube_029_mesh.mesh"
             materials: [
                 black_sunglasses_material
             ]
@@ -711,7 +775,7 @@ Node {
             id: sunglasses_lens
             objectName: "sunglasses lens"
             position: Qt.vector3d(-0.15, 3.3, 0.315)
-            source: "meshes/cube_022_mesh.mesh"
+            source: "meshes/cube_027_mesh.mesh"
             materials: [
                 black_sunglasses_material
             ]
@@ -720,7 +784,7 @@ Node {
             id: sunglasses_lens_001
             objectName: "sunglasses lens.001"
             position: Qt.vector3d(0.15, 3.3, 0.315)
-            source: "meshes/cube_023_mesh.mesh"
+            source: "meshes/cube_028_mesh.mesh"
             materials: [
                 black_sunglasses_material
             ]

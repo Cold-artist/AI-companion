@@ -11,6 +11,7 @@
 
 - Split each trouser source into upper/lower sections; the Balsam converter now creates nested hip/knee pivots for both legs.
 - Sitting bends at the hip and knee (legs forward, lower legs angled down); native capture shows a clearer seated-like pose. Sleeping remains fully framed and Waking returns upright.
+- Added a small stool prop that is hidden except in Sitting; native capture shows the character seated over the cushion with feet down.
 - Walking now includes small alternating knee flex along with hip/arm pivots.
 - App smoke test and all 6 existing tests pass; native pose captures showed `Ready`/loaded and no QML errors.
 - Captured native Walking/Talking previews and traced the giant flattened shape to the always-visible oversized QML mouth overlay, not Balsam or mesh scale.
@@ -44,13 +45,13 @@
 
 - Character is a low-poly procedural reconstruction with the reference's main hair, glasses, outfit, and waving-pose cues. It is not a detailed sculpt or exact likeness.
 - Continue native screenshot validation when changing 3D transforms; the old mouth overlay briefly obscured the model and is now corrected.
-- Walking and Sitting use nested hip/knee pivots; Sleeping/Waking use whole-model transforms. Sitting remains stylized and not a fully rigged chair pose.
+- Walking and Sitting use nested hip/knee pivots; Sitting includes a conditional stool prop. Sleeping/Waking use whole-model transforms. Sitting remains stylized and not a fully rigged chair pose.
 - Facial expressions adjust brow angle/height and eye vertical scale for Happy/Concerned/Curious/Sleepy; Talking opens the mouth. Listening has only the visual cue.
 - Full desktop overlay behaviors (transparent window, resizing, tray, startup) belong to Phase 4 and are not implemented. Current drag moves the regular app window.
 
 ## Exact Next Task
 
-Continue Phase 3 only. Visually refine eye/brow expressions behind the sunglasses and improve Sitting further if possible. Preserve Sleep/Waking framing, all state/expression selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
+Continue Phase 3 only. Visually refine eye/brow/idle-blink expressions behind the sunglasses, then review whether a more natural wake/sleep pose is needed. Preserve the seated stool only in Sitting, all selectors, RuntimeLoader fallback, and drag movement. Do not start Phase 4 until Phase 3 acceptance criteria are complete and the user approves.
 
 ## Validation Already Run
 

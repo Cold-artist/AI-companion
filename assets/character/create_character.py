@@ -97,6 +97,12 @@ for side in (-1, 1):
     uv("hood drawstring tip", (side * 0.10, -0.37, 2.23), (0.025, 0.025, 0.04), DETAIL, 12, 8)
     link("sweatpant drawstring", (side * 0.055, -0.245, 1.60), (side * 0.055, -0.25, 1.42), 0.012, SOLE)
 
+# A simple low stool is only visible in the Sitting state (controlled in QML).
+STOOL = material("stool wood", (0.28, 0.18, 0.12), 0.72, 0.0)
+box("seat cushion", (0, 0, 1.47), (0.92, 0.62, 0.14), STOOL, 0.08)
+for index, (x, y) in enumerate(((-0.34, -0.20), (0.34, -0.20), (-0.34, 0.20), (0.34, 0.20)), start=1):
+    box(f"seat leg {index}", (x, y, 0.78), (0.09, 0.09, 1.38), STOOL, 0.025)
+
 # Character's left hand rests at the pants pocket; character's right arm waves
 # on the viewer-left, matching the supplied reference pose.
 link("lower upper sleeve", (0.48, 0, 2.48), (0.68, 0, 2.13), 0.19, JACKET)

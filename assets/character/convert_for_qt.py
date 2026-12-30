@@ -43,6 +43,7 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "rightBrowPivot": {"position": (0.15, 3.46, 0.29), "parent": None, "models": ["eyebrow_001"]},
         "leftEyePivot": {"position": (-0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens", "eye_glint"]},
         "rightEyePivot": {"position": (0.15, 3.30, 0.35), "parent": None, "models": ["visible_eye_behind_lens_001", "eye_glint_001"]},
+        "seatPivot": {"position": (0.0, 1.47, 0.28), "parent": None, "models": ["seat_cushion", "seat_leg_1", "seat_leg_2", "seat_leg_3", "seat_leg_4"], "visible": False},
     }
     source_blocks: dict[str, tuple[int, int, str, tuple[float, float, float]]] = {}
     for group in groups.values():
@@ -76,6 +77,7 @@ def attach_leg_pivots(qml_path: Path) -> None:
         return (
             f"{pad}Node {{\n{inner}id: {group_id}\n{inner}objectName: \"{group_id}\"\n"
             f"{inner}position: Qt.vector3d({position[0]}, {position[1]}, {position[2]})\n"
+            + (f"{inner}visible: false\n" if group.get("visible") is False else "")
             + "\n".join(children) + f"\n{pad}}}"
         )
 
@@ -110,6 +112,7 @@ def attach_leg_pivots(qml_path: Path) -> None:
         "    property alias rightBrowPivotNode: rightBrowPivot\n"
         "    property alias leftEyePivotNode: leftEyePivot\n"
         "    property alias rightEyePivotNode: rightEyePivot\n"
+        "    property alias seatPivotNode: seatPivot\n"
         "    property alias leftKneePivotNode: leftKneePivot\n"
         "    property alias rightKneePivotNode: rightKneePivot\n"
     )
