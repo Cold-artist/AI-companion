@@ -479,7 +479,12 @@ def run_gui(
 
         def _on_app_changed(info: dict) -> None:
             """Notify brain of active app; optionally change character state."""
-            brain.set_app_context(info.get("hint", ""), info.get("category", ""))
+            brain.set_app_context(
+                info.get("hint", ""),
+                info.get("category", ""),
+                info.get("process", ""),
+                info.get("title", ""),
+            )
 
         awareness.on_app_changed = _on_app_changed
         awareness.start()

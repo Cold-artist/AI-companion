@@ -68,6 +68,8 @@ CONFIRM_ACTIONS = {
 _APP_MAP: dict[str, list[str]] = {
     "notepad": ["notepad.exe"],
     "note pad": ["notepad.exe"],
+    "wordpad": ["wordpad.exe"],
+    "notepad plus plus": ["notepad++.exe"],
     "brave": ["brave.exe"],
     "brave browser": ["brave.exe"],
     "browser": ["brave.exe", "chrome.exe", "msedge.exe"],
@@ -100,6 +102,29 @@ _APP_MAP: dict[str, list[str]] = {
     "steam": ["steam.exe"],
     "task manager": ["taskmgr.exe"],
     "snipping tool": ["snippingtool.exe"],
+    "control panel": ["control.exe"],
+    "recycle bin": ["shell:RecycleBinFolder"],
+    "microsoft store": ["shell:AppsFolder\\Microsoft.WindowsStore_8wekyb3d8bbwe!App"],
+    "store": ["shell:AppsFolder\\Microsoft.WindowsStore_8wekyb3d8bbwe!App"],
+    "photos": ["shell:AppsFolder\\Microsoft.Windows.Photos_8wekyb3d8bbwe!App"],
+    "camera": ["shell:AppsFolder\\Microsoft.WindowsCamera_8wekyb3d8bbwe!App"],
+    "clock": ["ms-clock:"],
+    "alarms": ["ms-clock:"],
+    "weather": ["bingweather:"],
+    "xbox": ["shell:AppsFolder\\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.app"],
+    "phone link": ["shell:AppsFolder\\Microsoft.YourPhone_8wekyb3d8bbwe!App"],
+    "your phone": ["shell:AppsFolder\\Microsoft.YourPhone_8wekyb3d8bbwe!App"],
+    "teams": ["ms-teams:"],
+    "microsoft teams": ["ms-teams:"],
+    "vlc": ["vlc.exe"],
+    "obs": ["obs64.exe"],
+    "obs studio": ["obs64.exe"],
+    "blender": ["blender.exe"],
+    "telegram": ["telegram.exe"],
+    "zoom": ["zoom.exe"],
+    "epic games": ["epicgameslauncher.exe"],
+
+    # --- plus the Start Menu fallback below for any installed app ---
 }
 
 # Friendly website names → URLs ("open up my youtube")
@@ -359,8 +384,8 @@ def open_app(name: str) -> str:
     candidates = _APP_MAP.get(key, [key])
 
     for cmd in candidates:
-        # URI handlers like ms-settings:
-        if cmd.endswith(":") and ":" in cmd and not re.match(r"^[A-Za-z]:\\", cmd):
+        # URI handlers like ms-settings: or shell:AppsFolder\...
+        if (cmd.endswith(":") or cmd.lower().startswith("shell:")) and not re.match(r"^[A-Za-z]:\\", cmd):
             try:
                 os.startfile(cmd)  # type: ignore[attr-defined]
                 return f"Opened {name}."
@@ -747,8 +772,21 @@ class AutomationManager:
 
     @staticmethod
     def _clean_command(raw: str) -> str:
-        """Strip polite fillers and wake-word leftovers from a command."""
+        """Strip polite fillers, wake leftovers, and repeated command phrases."""
         s = raw.strip()
+        # Whisper sometimes repeats the command in one sentence:
+        # "open up the Notepad open the Notepad open Notepad". Keep the first.
+        _verbs = (
+            "open", "launch", "start", "play", "watch", "search", "find",
+            "close", "show", "type", "create", "make", "delete", "set",
+        )
+        tokens = s.split()
+        if tokens and tokens[0].lower() in _verbs:
+            first = tokens[0].lower()
+            for i in range(1, len(tokens)):
+                if tokens[i].lower().strip(".,!?") == first:
+                    s = " ".join(tokens[:i])
+                    break
         # Strip leading fillers even when followed by punctuation: "Hey, ..."
         s = re.sub(
             r"^(?:(?:hey|hi|ok|okay|yo|let'?s)\b[,\s:;!?\-]*|shubh(?:a|am)?\b[,\s:;!?\-]*|please\b[,\s]*)+",
@@ -852,9 +890,17 @@ class AutomationManager:
             if m:
                 url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
                 return True, self._reply(("open_url", url))
+            m = re.match(r"^(?:play|watch)\s+(.+?)\s+(?:on|in)\s+spotify$", raw, re.IGNORECASE)
+            if m:
+                url = "https://open.spotify.com/search/" + urllib.parse.quote_plus(m.group(1))
+                return True, self._reply(("open_url", url))
+            if re.match(r"^(?:play|play some|start)\s+(?:music|songs?|my music)\??$", raw, re.IGNORECASE):
+                return True, self._reply(("open_url", "https://music.youtube.com"))
             m = re.match(r"^play\s+(.+)$", raw, re.IGNORECASE)
             if m:
-                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
+                query = re.sub(r"\s+(?:song|songs|music|video|videos)$", "", m.group(1),
+                               flags=re.IGNORECASE).strip() or m.group(1)
+                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(query)
                 return True, self._reply(("open_url", url))
             m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
             if m:
@@ -886,7 +932,10 @@ class AutomationManager:
                 return True, self._reply(("create_folder", m.group(1)))
 
             # Open a file by name (search user folders, then open first match)
-            m = re.match(r"^(?:open|show)\s+(?:the\s+)?file\s+(.+)$", raw, re.IGNORECASE)
+            m = re.match(
+                r"^(?:open|show)\s+(?:the\s+)?file\s+(?!manager\b|explorer\b)(.+)$",
+                raw, re.IGNORECASE,
+            )
             if m:
                 return True, self._reply(("open_file", m.group(1)))
 
@@ -926,6 +975,10 @@ class AutomationManager:
                 )
                 target = target.strip()
                 key = target.lower()
+                if key in _APP_MAP:
+                    # Installed desktop app first, website as fallback
+                    # (e.g. "open whatsapp" prefers the app, then WhatsApp Web).
+                    return True, self._reply(("open_app_or_site", target))
                 if key in _SITE_MAP:
                     return True, self._reply(("open_url", _SITE_MAP[key]))
                 if key in _FOLDER_MAP:
@@ -935,7 +988,7 @@ class AutomationManager:
                 if key.startswith(("http://", "https://")) or key.startswith("www.") \
                         or key.endswith((".com", ".org", ".net", ".io", ".in", ".co", ".dev")):
                     return True, self._reply(("open_url", target))
-                return True, self._reply(("open_app", target))
+                return True, self._reply(("open_app_or_site", target))
 
             m = re.match(
                 r"^open\s+(?:up\s+)?(?:the\s+)?(?:app|application|program)?\s*(.+)$",
@@ -962,12 +1015,12 @@ class AutomationManager:
                 return True, self._reply(("delete_file", m.group(1)))
 
             # A bare site, folder, or app name: "youtube", "notepad"
+            if low in _APP_MAP:
+                return True, self._reply(("open_app_or_site", low))
             if low in _SITE_MAP:
                 return True, self._reply(("open_url", _SITE_MAP[low]))
             if low in _FOLDER_MAP:
                 return True, self._reply(("open_folder", _FOLDER_MAP[low]))
-            if low in _APP_MAP:
-                return True, self._reply(("open_app", low))
 
             # Reminder
             m = re.match(r"^remind\s+me(?:\s+in\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?))\s+to\s+(.+)$", raw, re.IGNORECASE)
@@ -1007,6 +1060,14 @@ class AutomationManager:
                 return open_url(arg)
             if name == "open_app":
                 return open_app(arg)
+            if name == "open_app_or_site":
+                try:
+                    return open_app(arg)
+                except ValueError:
+                    key = str(arg).strip().lower()
+                    if key in _SITE_MAP:
+                        return open_url(_SITE_MAP[key])
+                    raise
             if name == "open_file":
                 results = search_files(arg, roots=self._roots, max_results=1)
                 if not results:

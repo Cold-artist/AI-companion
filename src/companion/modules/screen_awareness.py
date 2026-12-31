@@ -49,8 +49,8 @@ VISION_MODELS = [
 ]
 
 DEFAULT_QUESTION = (
-    "Briefly describe what is on the user's screen. "
-    "Mention the application, the main content, and any visible errors or code."
+    "In one or two short sentences, say what the user is doing on this screen. "
+    "Mention the app, the main content, and anything important like errors or text."
 )
 
 CAPTURE_TIMEOUT = 3
@@ -391,9 +391,32 @@ class ScreenAwareness:
                 )
             return
 
+        prompt = question
+        # Give the small vision model the active app and window title so the
+        # answer names what the user is doing, not just random shapes.
+        ctx_parts: list[str] = []
+        if self._app_awareness is not None:
+            try:
+                info = self._app_awareness.get_info()
+                proc = info.get("process") or ""
+                title = info.get("title") or ""
+                label = info.get("label") or ""
+                if proc:
+                    ctx_parts.append(
+                        f"The active app is {proc} ({label}) with window title '{title}'."
+                    )
+            except Exception:
+                pass
+        ctx_parts.append(f"User question: {question}")
+        ctx_parts.append(
+            "Look at the screenshot and answer in one or two short spoken sentences. "
+            "Describe what the user is doing, what app or page is open, and the main content."
+        )
+        prompt = " ".join(ctx_parts)
+
         payload = {
             "model": model,
-            "prompt": question,
+            "prompt": prompt,
             "images": [image_b64],
             "stream": False,
             "options": {
@@ -428,6 +451,23 @@ class ScreenAwareness:
             return
 
         logger.debug("Vision response: %d chars", len(answer))
+
+        # Make sure the reply says which app is active; small vision models
+        # often skip it, and the user explicitly asks "what am I doing".
+        if ctx_parts and self._app_awareness is not None:
+            try:
+                info = self._app_awareness.get_info()
+                proc = (info.get("process") or "").strip()
+                title = (info.get("title") or "").strip()
+                if proc and proc.lower() not in answer.lower():
+                    label = proc[:1].upper() + proc[1:]
+                    prefix = f"You are using {label}"
+                    if title:
+                        prefix += f" (window: {title})"
+                    answer = f"{prefix}. {answer}"
+            except Exception:
+                pass
+
         if callback:
             callback(answer, None)
 

@@ -139,7 +139,7 @@ def _synthesise_pcm(voice, text: str) -> bytes:
 _WAKE_WORDS = {
     "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
     "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha",
-    "sup", "shup",
+    "sup", "shup", "ssup", "shuv", "shoobh",
 }
 # Only clear call words count before the name. Small words like "a" or "ok"
 # are left out so normal speech cannot trigger the assistant.
@@ -206,6 +206,29 @@ def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
     return False
 
 
+def _collapse_repeated_words(text: str) -> str:
+    """Remove adjacent repeated word groups like "open notepad open notepad"."""
+    if not text:
+        return ""
+    words = text.split()
+    if len(words) < 2:
+        return text
+    changed = True
+    while changed and len(words) > 1:
+        changed = False
+        for n in range(min(8, len(words) // 2), 0, -1):
+            i = 0
+            while i + 2 * n <= len(words):
+                a = [w.lower().strip(".,!?;:") for w in words[i:i + n]]
+                b = [w.lower().strip(".,!?;:") for w in words[i + n:i + 2 * n]]
+                if a == b and any(a):
+                    del words[i + n:i + 2 * n]
+                    changed = True
+                else:
+                    i += 1
+    return " ".join(words)
+
+
 def _dedupe_repeats(transcript: str) -> str:
     """Collapse repeated phrases Whisper sometimes outputs on noisy audio."""
     if not transcript:
@@ -222,7 +245,48 @@ def _dedupe_repeats(transcript: str) -> str:
             if key and prev_key.endswith(key) and len(key) >= 4:
                 continue
         out.append(part)
-    return " ".join(out)
+    return _collapse_repeated_words(" ".join(out))
+
+
+# Words that only mean "wake up / hello" and are not a real command.
+_FILLER_WORDS = {
+    "hey", "hi", "hello", "yo", "ok", "okay", "sup", "ssup", "shup",
+    "shubh", "shub", "shubham", "sub", "subh", "wake", "up", "come",
+    "on", "please", "so", "um", "uh", "hmm", "hm", "man", "bro",
+    "what's", "whats", "what", "is", "going", "there", "you", "thank",
+}
+
+# The first word of a typical command or question.
+_COMMAND_STARTS = {
+    "open", "launch", "start", "run", "play", "watch", "search", "find",
+    "look", "google", "close", "quit", "kill", "type", "write", "create",
+    "make", "delete", "remove", "set", "remind", "calculate", "calc",
+    "compute", "take", "screenshot", "volume", "mute", "pause", "resume",
+    "next", "previous", "skip", "show", "switch", "lock", "copy", "paste",
+    "cut", "undo", "save", "scroll", "refresh", "tell", "explain", "describe",
+    "read", "say", "give", "what", "what's", "whats", "who", "when", "where",
+    "why", "how", "which", "can", "could", "would", "will", "do", "does",
+    "is", "are", "translate", "summarize", "summarise", "check", "call",
+}
+
+
+def _filler_only(text: str) -> bool:
+    """Return True when text has no real words left after removing fillers."""
+    words = re.findall(r"[a-z']+", (text or "").lower())
+    meaningful = [w for w in words if w not in _FILLER_WORDS]
+    return not meaningful
+
+
+def _looks_like_command(text: str) -> bool:
+    """Return True if text starts like a spoken command or question."""
+    words = re.findall(r"[a-z']+", (text or "").lower())
+    if not words:
+        return False
+    if words[0] in _COMMAND_STARTS:
+        return True
+    # Short follow-ups like "python" or "yes" are valid when a conversation
+    # is already going, but for the wake window only command-like text counts.
+    return False
 
 
 def _strip_hey_prefix(transcript: str) -> str:
@@ -346,6 +410,10 @@ class VoiceEngine:
         self._resume_after = 0.0
         self._last_queued_text = ""
         self._last_queued_at = 0.0
+        # After the companion finishes speaking it listens for a short
+        # follow-up (e.g. "yes, tell me more") without the wake word.
+        self._followup_pending = False
+        self._followup_at = 0.0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -533,6 +601,29 @@ class VoiceEngine:
                         self._resume_after = max(self._resume_after, time.time() + 0.6)
                         continue
 
+                    # Follow-up after a spoken reply: listen for a few seconds
+                    # without needing "hey shubh" again.
+                    if (
+                        self._followup_pending
+                        and not self._listening
+                        and not self._speaking
+                        and time.time() >= max(self._followup_at, self._resume_after)
+                    ):
+                        self._followup_pending = False
+                        if time.time() <= self._followup_at + 8.0:
+                            _drain()
+                            ring.clear()
+                            ring_len = 0
+                            since_eval = 0
+                            logger.info("Follow-up listening started (no wake word needed).")
+                            self._listening = True
+                            self._capture_from_queue(
+                                audio_q, wait_for_speech=False,
+                                no_speech_timeout=5.0,
+                            )
+                            self._resume_after = max(self._resume_after, time.time() + 0.6)
+                            continue
+
                     # Skip while actively listening (full capture), speaking,
                     # or during the short post-speech cooldown. Drain every
                     # queued chunk so old audio (including TTS echo) is never
@@ -701,6 +792,7 @@ class VoiceEngine:
         audio_q: queue.Queue,
         wait_for_speech: bool = False,
         initial_audio: np.ndarray | None = None,
+        no_speech_timeout: float | None = None,
     ) -> None:
         """Capture a spoken command from an already-open mic stream queue.
 
@@ -774,12 +866,16 @@ class VoiceEngine:
                     )
                     ring_text = self._transcribe_command(ring_audio)
                     logger.info("Wake window STT: %r", ring_text)
-                    words = re.findall(r"[A-Za-z']+", ring_text)
-                    if ring_text and len(words) >= 1:
+                    if ring_text and not _filler_only(ring_text) and _looks_like_command(ring_text):
                         transcript = ring_text
                         break
                     frames.clear()
                     silence_since = None
+
+                if no_speech_timeout is not None and not speech_seen and not has_ring:
+                    if now - start_time >= no_speech_timeout:
+                        logger.info("Follow-up window ended with no speech.")
+                        break
 
                 if now - start_time >= deadline:
                     break
@@ -904,6 +1000,9 @@ class VoiceEngine:
             # Hold off wake-word detection briefly so the mic does not hear
             # the tail of our own voice as a new command.
             self._resume_after = max(self._resume_after, time.time() + 1.5)
+            # After a reply, listen briefly for a follow-up question.
+            self._followup_pending = True
+            self._followup_at = time.time() + 1.6
             if self.on_tts_end:
                 self.on_tts_end()
 

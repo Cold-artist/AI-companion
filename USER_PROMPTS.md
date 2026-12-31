@@ -361,3 +361,17 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Logs after TD-025 showed zero wake transcripts. The wake loop loudness gate (0.018 RMS, raised by room noise) was dropping the user's voice before Whisper.
 - Removed the loudness gate for wake detection; only RMS < 0.004 (digital silence) is skipped. Added live transcript logging, a 30 s mic level line, and a no-audio warning.
 - Restarted app; log now shows mic level and transcripts. Tests pass. Updated TECHNICAL_DECISIONS.md (TD-026). Real-voice test pending.
+
+---
+
+## Entry 47 — 2026-12-31 (Screen awareness, app opening, clearer wake, follow-up talk, music/YouTube)
+
+**User Prompt (verbatim):** `okey man so the thing its only opening things on whatsapp and also not capable of oenong things like the app and cant see aand tell whats going on my screen 1 . ( it can also see screen and telll whats going on and what i am doing or whta i opened ) 2 . ( as u said to test andopen notepad it cant ) 3 . ( make it accesible my screen to and can tell what i am doing ) 4 . ( its not opening on hey shubh its openng on hey ssup thats also good but make it like mpre clear that it can listen more cleary and trigger ) 5 ( when i ask something its just telling 2 word and saying wanna know more so it must listen than but its not and again i ahve to trigger by saying hey ssup take care of it ) and make it open my all app ans stuff also it can work on that like playing music what i want or open youtube viids`
+
+**Action:**
+- Fixed repeated-command failure ("open up the Notepad open the Notepad open Notepad") that broke app opening; fixed "open file manager" being treated as a file search; added more app aliases and desktop-app-first fallback to web for WhatsApp/Spotify.
+- Added "play music", "play X on spotify", and cleaner YouTube song/video searches.
+- Broadened screen questions ("what am I doing", "what did I open", "what is going on", "what is this"); screen answers now name the active app and window title.
+- Added "ssup"/"shuv"/"shoobh" wake variants, repeat cleanup, filler/noise rejection for the wake window, and 5 s follow-up listening after each spoken reply (no wake word needed).
+- AI prompt now gives full 2–4 sentence answers and never ends with "want to know more?".
+- 126/126 tests pass. Restarted app; log shows follow-up listening captured a real question without the wake word. Updated docs (TD-027).

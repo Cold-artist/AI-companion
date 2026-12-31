@@ -1367,5 +1367,85 @@ class TestPhase13StabilityOptimisation(unittest.TestCase):
         self.assertEqual(b.mood, "happy")
 
 
+class TestVoiceAndAutomationPolish(unittest.TestCase):
+    """Regression tests for wake follow-up, repeat cleanup, apps, music, screen."""
+
+    def test_ssup_wake_variant(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
+        self.assertTrue(_phrase_detected("Hey ssup open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertFalse(_phrase_detected("hey stop", WAKE_PHRASE, WAKE_PHRASE_ALT))
+
+    def test_repeat_cleanup(self) -> None:
+        from companion.modules.voice_engine import _dedupe_repeats, _filler_only, _looks_like_command
+        self.assertEqual(_dedupe_repeats("Hey Sup. Hey Sup. Hey Sup."), "Hey Sup.")
+        self.assertTrue(_filler_only("Hey sup"))
+        self.assertTrue(_looks_like_command("open notepad"))
+        self.assertFalse(_looks_like_command("come on hey sup"))
+
+    def test_voice_has_followup_fields(self) -> None:
+        from companion.modules.voice_engine import VoiceEngine
+        v = VoiceEngine()
+        self.assertFalse(v._followup_pending)
+        self.assertEqual(v._followup_at, 0.0)
+
+    def test_repeated_open_command_opens_once(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.open_app
+        _auto.open_app = lambda name: opened.append(name) or f"Opened {name}."
+        try:
+            handled, reply = AutomationManager().execute(
+                "open up the Notepad open the Notepad open Notepad"
+            )
+        finally:
+            _auto.open_app = orig
+        self.assertTrue(handled)
+        self.assertEqual(opened, ["Notepad"])
+
+    def test_play_music_and_spotify_urls(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.webbrowser.open
+        _auto.webbrowser.open = lambda u: opened.append(u) or True
+        try:
+            a = AutomationManager()
+            a.execute("play music")
+            a.execute("play shape of you on spotify")
+            a.execute("play arijit singh songs")
+        finally:
+            _auto.webbrowser.open = orig
+        self.assertEqual(opened[0], "https://music.youtube.com")
+        self.assertEqual(opened[1], "https://open.spotify.com/search/shape+of+you")
+        self.assertIn("youtube.com/results?search_query=arijit+singh", opened[2])
+
+    def test_open_file_manager_is_not_a_file_search(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.open_app
+        _auto.open_app = lambda name: opened.append(name) or f"Opened {name}."
+        try:
+            handled, reply = AutomationManager().execute("open file manager")
+        finally:
+            _auto.open_app = orig
+        self.assertTrue(handled)
+        self.assertEqual(opened, ["file manager"])
+
+    def test_what_am_i_doing_is_screen_question(self) -> None:
+        from companion.chat_panel import ChatPanel
+        for q in (
+            "what am I doing",
+            "what's on my screen",
+            "what did i open",
+            "what is going on",
+            "can you see my screen",
+            "what is this",
+        ):
+            self.assertTrue(ChatPanel._is_screen_question(q), q)
+        self.assertFalse(ChatPanel._is_screen_question("what is Python"))
+
+
 if __name__ == "__main__":
     unittest.main()

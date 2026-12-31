@@ -112,12 +112,15 @@ def select_model(available: list[str]) -> str | None:
 
 SYSTEM_PROMPT = (
     "You are Shubh Companion, a smart personal AI assistant living on the user's Windows desktop. "
-    "You can open apps and websites, search the web, control volume and media, take screenshots, "
+    "You can open apps and websites, search the web, play music on YouTube or Spotify, "
+    "see the screen when asked, control volume and media, take screenshots, "
     "search files, set reminders, and answer questions. Commands for those actions run automatically, "
     "so do not claim you cannot do them. Never say you opened, searched, or changed something "
     "unless that action really ran. If a user asks for an action you did not run, ask them to "
     "repeat it in a simple command like 'open notepad'. "
-    "Reply in 1 or 2 short sentences, in plain text that sounds natural when spoken aloud. "
+    "Give a full, useful answer in 2 to 4 short sentences. Do not stop after two words. "
+    "Never end with a teaser like 'want to know more?' or 'should I continue'; just answer. "
+    "Reply in plain text that sounds natural when spoken aloud. "
     "Do not use markdown, bullet lists, or emojis. "
     "When you do not know something, say so briefly and offer to search the web."
 )
@@ -152,6 +155,8 @@ class AiBrain:
         self.status: str = "idle"
         self._app_hint:     str = ""
         self._app_category: str = ""
+        self._app_process:  str = ""
+        self._app_title:    str = ""
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -261,7 +266,12 @@ class AiBrain:
                     system_content = SYSTEM_PROMPT + "\n\n" + mem_ctx
             # Inject active-app context hint
             if self._app_hint:
-                system_content += f"\n\nCurrent user activity: {self._app_hint}"
+                activity = self._app_hint
+                if self._app_process:
+                    activity += f" Active app: {self._app_process}"
+                    if self._app_title:
+                        activity += f" (window title: '{self._app_title}')"
+                system_content += f"\n\nCurrent user activity: {activity}"
 
             messages = [{"role": "system", "content": system_content}] + list(self._context)
 
@@ -324,11 +334,13 @@ class AiBrain:
             self._context.clear()
         logger.info("Conversation context cleared.")
 
-    def set_app_context(self, hint: str, category: str) -> None:
+    def set_app_context(self, hint: str, category: str, process: str = "", title: str = "") -> None:
         """Update the active-app context hint injected into the next prompt."""
         with self._lock:
             self._app_hint     = hint
             self._app_category = category
+            self._app_process  = process
+            self._app_title    = title
 
     @property
     def model_name(self) -> str:

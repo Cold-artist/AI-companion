@@ -1,6 +1,6 @@
 # HANDOFF
 
-**Last updated:** After TD-026 — removed loudness gate that blocked the user's voice in wake loop; live transcript logging added; needs real-mic check (all 13 phases complete)
+**Last updated:** After TD-027 — screen answers, app/music command fixes, clearer wake, follow-up listening (all 13 phases complete)
 **Next agent starts here:** All 13 phases complete plus polish. No further PRD phase exists. Optional next: user acceptance review / further polish requests.
 
 ---
@@ -26,6 +26,8 @@
 ---
 
 ## What Works Right Now
+
+- **Screen, apps, wake and follow-up fixes (TD-027)** — "what am I doing / what did I open / what is going on / can you see my screen" routes to local vision and names the active app + window title. Repeated commands ("open up the Notepad open the Notepad") collapse to one; "open file manager" no longer opens a random file; WhatsApp/Spotify prefer the desktop app then the web; "play music" opens YouTube Music, "play X on spotify" opens Spotify search, "play X" opens YouTube search. More apps added plus Start Menu lookup. Wake accepts "hey ssup"/"shoobh"; wake-window noise is ignored unless it looks like a command. After TTS ends the companion listens 5 s for a follow-up without the wake word. AI gives fuller answers without "want to know more?" teasers. 126/126 tests pass.
 
 Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app:
 
