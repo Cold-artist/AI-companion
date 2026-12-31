@@ -932,6 +932,17 @@ class VoiceEngine:
                     )
 
             if transcript:
+                wake_echo = re.sub(r"[.,!?;:]+$", "", transcript).strip()
+                if (
+                    wait_for_speech
+                    and re.fullmatch(r"you\s*tube", wake_echo, re.IGNORECASE)
+                ):
+                    logger.info(
+                        "Discarding wake-only ASR echo: %r", transcript[:120]
+                    )
+                    transcript = ""
+
+            if transcript:
                 logger.info("Transcript: %r", transcript)
                 if self.on_transcript:
                     self.on_transcript(transcript)

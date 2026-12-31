@@ -1852,6 +1852,28 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
             "YouTube tutorials are useful.",
         )
 
+    def test_wake_only_youtube_transcript_is_not_dispatched(self) -> None:
+        import queue
+        import numpy as np
+        from companion.modules.voice_engine import VoiceEngine
+
+        voice = VoiceEngine()
+        voice._running = True
+        voice._stt_ready = True
+        voice._whisper = object()
+        voice._transcribe_command = lambda _audio: "YouTube."
+        received: list[str] = []
+        voice.on_transcript = received.append
+
+        audio_q: queue.Queue = queue.Queue()
+        for _ in range(4):
+            audio_q.put(np.full((1600, 1), 5000, dtype=np.int16))
+        for _ in range(12):
+            audio_q.put(np.zeros((1600, 1), dtype=np.int16))
+
+        voice._capture_from_queue(audio_q, wait_for_speech=True)
+        self.assertEqual(received, [])
+
     def test_open_file_manager_is_not_a_file_search(self) -> None:
         import companion.modules.automation as _auto
         from companion.modules.automation import AutomationManager

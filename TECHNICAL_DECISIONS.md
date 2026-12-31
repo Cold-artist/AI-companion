@@ -365,7 +365,7 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Wake diagnostics (`voice_engine.py`):** keep the existing wake thresholds unchanged until a representative real-microphone sample is available. Log the exact transcript and Whisper `avg_logprob` / `no_speech_prob` values for each actual wake match.
 - **ASR cleanup (`voice_engine.py`):** remove a leading `"YouTube"` / `"you tube"` only when the remaining transcript begins with a recognized command or question. This addresses the observed fused wake-name transcription without treating ordinary YouTube mentions as wake words.
 - **Playback clarification (`automation.py`):** pass the full play request to the existing YouTube helper so it can detect vague phrases before removing suffix words. Unspecified titles such as `"the song"`, `"a song"`, or `"the track"` now ask for a title instead of searching or auto-playing an unrelated result.
-- **Verification:** 144/144 unit tests pass; `main.py --no-gui` and `git diff --check` pass. Pylance reports no new source errors. A live public lookup for `"Shape of You Ed Sheeran"` returned no Spotify track ID, so the honest fallback is search, not claimed playback. Real microphone activation and successful Spotify playback remain unverified.
+- **Verification:** 145/145 unit tests pass; `main.py --no-gui` passes. Pylance reports no new source errors. A live public lookup for `"Shape of You Ed Sheeran"` returned no Spotify track ID, so the honest fallback is search, not claimed playback. Real microphone activation and successful Spotify playback remain unverified.
 
 ---
 
@@ -374,3 +374,11 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Evidence:** `close_app()` used `psutil.Process.terminate()`, which can discard unsaved work. Installed PyWin32 reports `win32gui.PostMessage.__doc__` as `None`, so the close-request counter must not treat its return value as a success flag.
 - **Decision:** enumerate process IDs matching the explicit app name, then post `WM_CLOSE` only to visible, unowned top-level windows for those PIDs. Owned dialogs (including save prompts) are skipped. Never fall back to process termination; report an error if no visible app window can be closed.
 - **Verification:** a focused test confirms only the matching unowned window receives `WM_CLOSE`, no process is terminated, and a process without a visible window returns an explicit error. The Win32 APIs/constants import in the selected Windows environment. Real save-prompt behavior still needs desktop acceptance testing.
+
+---
+
+## TD-034 — Discard Wake-Only ASR Repetition
+- **Date:** 2026-12-31
+- **Evidence:** Live logs showed a matched wake transcript `"Hey Shub."`, followed by a wake-window command transcript `"YouTube."` and a full-capture transcript `"YouTube."`. Because the full-capture result bypassed the wake-window intent filter, the bare-site automation opened YouTube even though no command followed the wake phrase.
+- **Decision:** In wake-initiated captures only, discard and log an exact `"YouTube"` / `"you tube"` transcript. Do not discard PTT text or transcripts that contain additional request words.
+- **Verification:** Regression test exercises the final wake-capture callback path with `"YouTube."` and confirms no transcript is dispatched. 145/145 tests pass; headless startup succeeds. The microphone sequence was observed before the fix; post-fix microphone acceptance remains pending.

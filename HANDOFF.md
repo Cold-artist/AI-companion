@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-033 — wake diagnostics, safe vague-song handling, and graceful app-close requests
-**Next agent starts here:** TD-032/033 pass 144 tests. The GUI was restarted after TD-033; startup logs confirm the updated app stack and wake stream initialized. Real microphone wake, Spotify playback, and actual Windows save-prompt behavior still need user acceptance testing; do not claim playback when Spotify only opened search.
+**Last updated:** After TD-034 — discard a wake-only YouTube ASR echo
+**Next agent starts here:** TD-032/034 pass 145 tests. The GUI has been restarted with TD-034; startup logs confirm the overlay, Ollama, Piper, CUDA Whisper, and wake stream initialized. Real microphone wake, Spotify playback, and actual Windows save-prompt behavior still need user acceptance testing; do not claim playback when Spotify only opened search.
 
 ---
 
@@ -26,17 +26,18 @@
 ## Current Task and Verification
 
 - **Active phase:** Phase 13 — reliability follow-up.
-- **Last completed task:** TD-033 — request graceful `WM_CLOSE` for matching visible app windows without terminating processes; preserve owned save dialogs.
-- **Current working state:** The GUI instance is running TD-033. Startup logs confirm overlay, Ollama, Piper TTS, CUDA Whisper, and wake stream initialized; no spoken command was performed during this check.
+- **Last completed task:** TD-034 — discard the exact wake-only ASR result `"YouTube."` for wake captures so a wake phrase alone cannot open the YouTube site.
+- **Current working state:** The current GUI is running TD-034. The pre-fix wake sequence was observed in logs; post-fix behavior has not yet been tested with a spoken wake command.
 - **Files modified for this task:** `src/companion/modules/voice_engine.py`, `src/companion/modules/automation.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`. No files created and no dependencies added. `chat_panel.py` also remains modified from the preceding TD-031 work.
-- **Testing:** 144/144 unit tests pass; `git diff --check` passes. Graceful close is verified with mocked Win32 windows; actual Windows save-dialog behavior remains untested. Pylance reports no new source errors; pywin32 module-source warnings remain.
-- **Incomplete work:** User acceptance of real-microphone wake, actual Spotify playback, and graceful closing against a real app window.
+- **Testing:** 145/145 unit tests pass; `main.py --no-gui` passes. Graceful close is verified with mocked Win32 windows; actual Windows save-dialog behavior remains untested. Pylance reports no new source errors; pywin32 module-source warnings remain.
+- **Incomplete work:** Verify the wake-echo guard with the real microphone, actual Spotify playback, and graceful closing against a real app window.
 
 ---
 
 ## What Works Right Now
 
 - **Voice and ambiguous playback guard (TD-032)** — wake matches log the exact recognized phrase and Whisper segment scores; command STT removes the observed fused `"YouTube open Spotify"` wake misrecognition only when it precedes a recognized request. `"play the song"` and similarly unspecified song/track requests ask for a title instead of searching for `"the"` and auto-opening an unrelated video. One-shot follow-up permissions and the safe Spotify search fallback from TD-031 remain.
+- **Wake-only echo guard (TD-034)** — if a wake-initiated capture transcribes only `"YouTube"` / `"you tube"` (observed when Whisper re-heard `"Hey Shub"`), it is discarded and logged instead of being routed as a bare-site command. Push-to-talk and longer YouTube requests are unaffected.
 - **App close and media controls (TD-030/033)** — explicit close commands post `WM_CLOSE` to matching visible, unowned app windows; Windows can show its normal save prompt, and the companion no longer terminates matching processes. This behavior is unit-tested with mocked Win32 windows but not yet live-tested with an app containing unsaved work. Media play/pause/next/previous use system media keys. Spotify opens a resolved track URI when lookup succeeds; otherwise it opens search without claiming playback.
 - **Runtime polish pass (TD-029)** — app awareness now refreshes when a window title/tab/document changes even if the process stays the same; repeated memory database start/stop calls are safe; Piper TTS uses the current `piper_tts` package API and loads successfully. Live verification passed for Ollama chat, screen capture, local moondream vision, automation routing, app startup, memory, Piper, and Whisper. 133/133 tests pass.
 - **Friendly replies, any app/folder, open+play, strict wake (TD-028)** — browser opens reply "Opened YouTube." instead of the URL. Spoken tails like "app in my laptop" are stripped; direct paths, user folders, folder names and file names all open from "open X"; replies use names, not paths. "open spotify and play <song>" opens Spotify with the song searched; "play <song>" plays the first YouTube video. Wake is strict "hey shubh" again (sup/ssup/shup removed). 131/131 tests pass.
@@ -141,7 +142,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 144 tests (Phases 1-13 + polish, all pass)
+├── tests/test_foundation.py                 145 tests (Phases 1-13 + polish, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -188,7 +189,7 @@ AI companion/
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
 2. Continue the active Phase 13 reliability follow-up; get user approval before starting unrelated work.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 144 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 145 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
