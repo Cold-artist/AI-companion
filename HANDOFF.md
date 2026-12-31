@@ -1,6 +1,6 @@
 # HANDOFF
 
-**Last updated:** After TD-028 — friendly site names, any app/folder opening, open+play compound, strict "hey shubh" wake (all 13 phases complete)
+**Last updated:** After TD-029 — runtime hardening, title-aware app context, memory lifecycle safety, Piper 1.9 package compatibility (all 13 phases complete)
 **Next agent starts here:** All 13 phases complete plus polish. No further PRD phase exists. Optional next: user acceptance review / further polish requests.
 
 ---
@@ -27,6 +27,7 @@
 
 ## What Works Right Now
 
+- **Runtime polish pass (TD-029)** — app awareness now refreshes when a window title/tab/document changes even if the process stays the same; repeated memory database start/stop calls are safe; Piper TTS uses the current `piper_tts` package API and loads successfully. Live verification passed for Ollama chat, screen capture, local moondream vision, automation routing, app startup, memory, Piper, and Whisper. 133/133 tests pass.
 - **Friendly replies, any app/folder, open+play, strict wake (TD-028)** — browser opens reply "Opened YouTube." instead of the URL. Spoken tails like "app in my laptop" are stripped; direct paths, user folders, folder names and file names all open from "open X"; replies use names, not paths. "open spotify and play <song>" opens Spotify with the song searched; "play <song>" plays the first YouTube video. Wake is strict "hey shubh" again (sup/ssup/shup removed). 131/131 tests pass.
 - **Screen, apps, wake and follow-up fixes (TD-027)** — "what am I doing / what did I open / what is going on / can you see my screen" routes to local vision and names the active app + window title. Repeated commands ("open up the Notepad open the Notepad") collapse to one; "open file manager" no longer opens a random file; WhatsApp/Spotify prefer the desktop app then the web; "play music" opens YouTube Music, "play X on spotify" opens Spotify search, "play X" opens YouTube search. More apps added plus Start Menu lookup. Wake accepts "hey ssup"/"shoobh"; wake-window noise is ignored unless it looks like a command. After TTS ends the companion listens 5 s for a follow-up without the wake word. AI gives fuller answers without "want to know more?" teasers. 126/126 tests pass.
 

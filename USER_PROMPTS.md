@@ -388,3 +388,22 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - "open spotify and play <song>" opens Spotify with the song searched; "open youtube and play <song>" / "play <song>" opens the first YouTube video with autoplay.
 - Wake is strict "hey shubh" again: removed sup/ssup/shup/shuv/eh/yo/pay triggers; "hey sup" no longer wakes.
 - 131/131 tests pass. Updated docs (TD-028).
+
+---
+
+## Entry 49 — 2026-12-31 (Comprehensive polish audit and runtime hardening)
+
+**User Prompt (verbatim):** `actually there are lot of flaws for now in this ai comapanion can uread all the code and make it perfect workinh ai comapnion with most polished version`
+
+**Requirement:** Audit the full codebase and make the companion as polished and reliable as practical, without adding unrelated scope.
+
+**Action:**
+- Ran the complete 131-test baseline and project headless startup.
+- Added Pylance workspace/import and diagnostics review plus live Python probes.
+- Verified Ollama chat with `qwen2.5:3b`, live screen capture with `moondream:latest`, automation routing, app-awareness, and the Piper TTS API.
+- Fixed window-title change detection in application awareness so the active document/tab title refreshes AI and screen context even when the process remains the same.
+- Fixed SQLite memory lifecycle handling so repeated `start()`/`stop()` calls do not create or close the database twice unsafely.
+- Updated TTS imports and package usage to the installed `piper_tts` namespace used by `piper-tts 1.9.3`.
+- Added two focused regression tests for repeated memory lifecycle calls and title-change app events.
+- 133/133 tests pass after the first polish pass.
+- Live end-to-end checks passed for Ollama, screen capture, local vision analysis, Piper loading, automation routing, and full app startup.

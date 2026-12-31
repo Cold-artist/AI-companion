@@ -275,10 +275,12 @@ class AppAwareness:
 
     def _poll_loop(self) -> None:
         last_process = ""
+        last_title = ""
         while self._running:
             process, title = _get_foreground_info()
-            if process != last_process:
+            if process != last_process or title != last_title:
                 last_process = process
+                last_title = title
                 category = _classify(process)
                 with self._lock:
                     self._current_process  = process

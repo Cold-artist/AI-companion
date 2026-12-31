@@ -413,7 +413,7 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         self.assertTrue(hasattr(sounddevice, "play"))
 
     def test_piper_importable(self) -> None:
-        from piper.voice import PiperVoice  # noqa: F401
+        from piper_tts.voice import PiperVoice  # noqa: F401
         self.assertTrue(callable(PiperVoice))
 
 
@@ -433,6 +433,14 @@ class TestPhase7MemoryEngine(unittest.TestCase):
         engine = self._make_engine()
         self.assertTrue(engine.db_path.exists())
         engine.stop()
+
+    def test_repeated_start_and_stop_are_safe(self) -> None:
+        engine = self._make_engine()
+        engine.start()
+        engine.start()
+        engine.stop()
+        engine.stop()
+        self.assertIsNone(engine._conn)
 
     def test_add_and_get_message(self) -> None:
         engine = self._make_engine()
@@ -576,6 +584,35 @@ class TestPhase8AppAwareness(unittest.TestCase):
         a.stop()
         self.assertTrue(events, "on_app_changed was never called")
         self.assertIn("category", events[0])
+
+    def test_window_title_change_fires_app_event(self) -> None:
+        """A document/tab title change must refresh app context even for the same process."""
+        import time
+        import companion.modules.app_awareness as app_awareness
+
+        snapshots = iter([
+            ("code", "First document"),
+            ("code", "Second document"),
+        ])
+        original = app_awareness._get_foreground_info
+        app_awareness._get_foreground_info = lambda: next(snapshots, ("code", "Second document"))
+
+        events: list[dict] = []
+        awareness = app_awareness.AppAwareness()
+        awareness._poll_interval = 0.05
+        awareness.on_app_changed = lambda info: events.append(info)
+        try:
+            awareness.start()
+            deadline = time.time() + 2
+            while len(events) < 2 and time.time() < deadline:
+                time.sleep(0.05)
+        finally:
+            awareness.stop()
+            app_awareness._get_foreground_info = original
+
+        self.assertGreaterEqual(len(events), 2)
+        self.assertEqual(events[0]["title"], "First document")
+        self.assertEqual(events[-1]["title"], "Second document")
 
     def test_set_app_context_updates_brain(self) -> None:
         from companion.modules.ai_brain import AiBrain

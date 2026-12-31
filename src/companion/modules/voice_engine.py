@@ -498,12 +498,12 @@ class VoiceEngine:
 
     def _load_tts(self) -> None:
         try:
-            from piper.voice import PiperVoice
+            from piper_tts.voice import PiperVoice
             PIPER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
             model_path = PIPER_MODELS_DIR / f"{PIPER_VOICE}.onnx"
             if not model_path.is_file():
                 # piper-tts >= 1.9 downloads voices through download_voice()
-                from piper.download_voices import download_voice
+                from piper_tts.download_voices import download_voice
                 logger.info("Downloading Piper voice '%s' (~65 MB)…", PIPER_VOICE)
                 download_voice(PIPER_VOICE, PIPER_MODELS_DIR)
             voice = PiperVoice.load(model_path)

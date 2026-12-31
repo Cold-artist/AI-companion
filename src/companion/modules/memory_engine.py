@@ -114,6 +114,8 @@ class MemoryEngine:
 
     def start(self) -> None:
         """Open (or create) the SQLite database and apply schema."""
+        if self._conn is not None:
+            return
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(
             str(self._db_path),
@@ -134,10 +136,11 @@ class MemoryEngine:
         logger.info("Memory DB opened: %s (session %s)", self._db_path, self._session_id)
 
     def stop(self) -> None:
-        if self._conn:
-            self._conn.close()
-            self._conn = None
-        logger.info("Memory DB closed.")
+        with self._lock:
+            if self._conn:
+                self._conn.close()
+                self._conn = None
+                logger.info("Memory DB closed.")
 
     # ------------------------------------------------------------------
     # Conversation history
