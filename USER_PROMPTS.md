@@ -350,3 +350,14 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Enabled GPU Whisper on Windows: installed `nvidia-cublas-cu12` + `nvidia-cudnn-cu12`, added their DLL folders to PATH at startup via `_enable_cuda_dlls()`.
 - Switched wake and command STT to `base.en` on CUDA/float16 (CPU fallback), wake window 2.0 s, stride 0.35 s, strict matcher kept.
 - Verified synthetically: all "Hey Shubh" test phrases detected at ~0.05 s; silence/noise do not wake. Restarted app; log shows base.en CUDA loaded, no false wake. Updated TECHNICAL_DECISIONS.md (TD-025).
+
+---
+
+## Entry 46 — 2026-12-31 (Voice command and aura still not working; clueless)
+
+**User Prompt (verbatim):** `the voice command and its aura is not working man wtf are u doing bro its to clueless`
+
+**Action:**
+- Logs after TD-025 showed zero wake transcripts. The wake loop loudness gate (0.018 RMS, raised by room noise) was dropping the user's voice before Whisper.
+- Removed the loudness gate for wake detection; only RMS < 0.004 (digital silence) is skipped. Added live transcript logging, a 30 s mic level line, and a no-audio warning.
+- Restarted app; log now shows mic level and transcripts. Tests pass. Updated TECHNICAL_DECISIONS.md (TD-026). Real-voice test pending.

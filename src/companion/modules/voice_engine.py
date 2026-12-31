@@ -72,7 +72,7 @@ COMMAND_PROMPT     = (
 RECORD_SECONDS          = 8      # max recording after wake word
 SILENCE_THRESHOLD_RMS   = 300    # minimum RMS below this = silence
 SILENCE_DURATION        = 1.5    # seconds of silence to end recording
-SPEECH_RMS_GATE         = 0.018  # minimum normalized RMS for wake transcription
+SPEECH_RMS_GATE         = 0.018  # legacy value; wake loop now only skips digital silence (0.004)
 WAKE_RING_WAIT          = 1.8    # seconds to check the wake window for a one-breath command
 
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
@@ -139,10 +139,11 @@ def _synthesise_pcm(voice, text: str) -> bytes:
 _WAKE_WORDS = {
     "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
     "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha",
+    "sup", "shup",
 }
 # Only clear call words count before the name. Small words like "a" or "ok"
 # are left out so normal speech cannot trigger the assistant.
-_HEY_TOKENS = {"hey", "hay", "hi", "hello", "eh", "yo"}
+_HEY_TOKENS = {"hey", "hay", "hi", "hello", "eh", "yo", "pay"}
 _WAKE_ROOTS = ("shub", "subh", "shoob")
 _WAKE_SKELETONS = {"shb", "shbh", "shv", "sb"}
 
@@ -190,6 +191,12 @@ def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
     for i in range(len(words) - 1):
         if words[i] in _HEY_TOKENS and _wake_token(words[i + 1], require_hey=True):
             return True
+    # Fused mishearings like "Payshub" or "Heysub".
+    for word in words:
+        for hey in _HEY_TOKENS:
+            if word.startswith(hey) and len(word) > len(hey) + 1:
+                if _wake_token(word[len(hey):], require_hey=True):
+                    return True
     # Exact configured phrase or explicit alternatives (they already include "hey")
     if phrase and re.search(r"\b" + re.escape(phrase.lower()) + r"\b", t):
         return True
@@ -480,6 +487,8 @@ class VoiceEngine:
             stride_samples = int(SAMPLE_RATE * WAKE_STRIDE_SEC)
             last_heard_log = 0.0
             last_heard = ""
+            last_chunk_at = time.time()
+            last_level_log = 0.0
             ring: list[np.ndarray] = []
             ring_len = 0
             since_eval = 0
@@ -543,8 +552,15 @@ class VoiceEngine:
                     try:
                         chunk = audio_q.get(timeout=0.3)
                     except queue.Empty:
+                        if time.time() - last_chunk_at > 10:
+                            logger.warning(
+                                "No mic audio received for %.0f s — check the microphone.",
+                                time.time() - last_chunk_at,
+                            )
+                            last_chunk_at = time.time()
                         continue
 
+                    last_chunk_at = time.time()
                     ring.append(chunk)
                     ring_len += len(chunk)
                     since_eval += len(chunk)
@@ -565,11 +581,18 @@ class VoiceEngine:
                         .astype(np.float32) / 32768.0
                     )
 
-                    # Skip quiet windows: Whisper echoes the prompt on silence
+                    # Only skip near-digital silence. The old fixed gate
+                    # (0.018, raised further by room noise) skipped normal
+                    # speaking voices. There is no wake prompt any more, so
+                    # Whisper does not invent wake phrases on quiet audio.
                     rms = float(np.sqrt(np.mean(audio * audio)))
-                    gate = max(SPEECH_RMS_GATE, self._noise_floor * 2.2)
-                    if rms < gate:
+                    if rms < 0.05:
                         self._noise_floor = 0.95 * self._noise_floor + 0.05 * rms
+                    now = time.time()
+                    if now - last_level_log > 30:
+                        last_level_log = now
+                        logger.info("Wake mic level: rms=%.4f noise_floor=%.4f", rms, self._noise_floor)
+                    if rms < 0.004:
                         continue
 
                     try:
@@ -591,15 +614,10 @@ class VoiceEngine:
                         continue
 
                     if transcript:
-                        logger.debug("Wake window transcript: %r", transcript)
-                        # Log only wake-like fragments, rate-limited, so the
-                        # log stays useful for wake diagnosis without spam.
-                        low_t = transcript.lower()
-                        wake_like = any(
-                            tok in low_t for tok in ("shub", "subh", "shoob")
-                        ) or low_t.startswith(("hey ", "hay ", "hi "))
+                        # Log every transcript (rate-limited) so wake problems
+                        # can be diagnosed from the log.
                         now = time.time()
-                        if wake_like and transcript != last_heard and now - last_heard_log > 1.5:
+                        if transcript != last_heard and now - last_heard_log > 1.5:
                             last_heard = transcript
                             last_heard_log = now
                             logger.info("Wake mic heard: %r", transcript[:120])

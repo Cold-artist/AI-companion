@@ -345,6 +345,8 @@ class TestPhase6VoiceEngine(unittest.TestCase):
             "Hey, Shubler time is it.",
             "Hey Shub! open youtube",
             "Hey Subh open notepad",
+            "Hey, Sup!",
+            "Payshub, open NotePad.",
         ):
             self.assertTrue(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
