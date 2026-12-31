@@ -561,7 +561,9 @@ def close_folder(path: str | Path) -> str:
     title = p.name if p.name else str(p)
 
     try:
+        import psutil
         import win32gui
+        import win32process
     except ImportError as exc:
         raise ValueError("Window control is not available.") from exc
 
@@ -571,8 +573,21 @@ def close_folder(path: str | Path) -> str:
         nonlocal closed
         if not win32gui.IsWindowVisible(hwnd):
             return True
-        window_title = win32gui.GetWindowText(hwnd).lower()
-        if title.lower() in window_title:
+        _, pid = win32process.GetWindowThreadProcessId(hwnd)
+        try:
+            process_name = psutil.Process(pid).name()
+        except psutil.Error:
+            return True
+        if process_name.casefold() != "explorer.exe":
+            return True
+        window_title = win32gui.GetWindowText(hwnd).strip()
+        folder_title = re.sub(
+            r"\s*[-–—]\s*(?:File|Windows) Explorer$",
+            "",
+            window_title,
+            flags=re.IGNORECASE,
+        )
+        if folder_title.casefold() == title.casefold():
             win32gui.SendMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE
             closed += 1
         return True
@@ -703,6 +718,18 @@ def _is_generic_play_query(query: str) -> bool:
     return q in _GENERIC_PLAY_QUERIES
 
 
+def _is_unspecified_track_query(query: str) -> bool:
+    q = re.sub(r"[^a-z ]", "", (query or "").lower()).strip()
+    q = re.sub(r"\s+", " ", q)
+    return q in {
+        "this", "that", "it", "something", "anything",
+        "this song", "that song", "the song", "the songs", "a song",
+        "this track", "that track", "the track", "the tracks", "a track",
+        "this music", "that music", "this video", "that video",
+        "the video", "a video",
+    }
+
+
 def resolve_youtube_video(query: str) -> str | None:
     """Return the watch URL of the first YouTube result for *query*.
 
@@ -729,6 +756,8 @@ def resolve_youtube_video(query: str) -> str | None:
 def play_youtube(query: str) -> str:
     """Play the first YouTube video for *query* (fallback: search page)."""
     q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
+    if _is_unspecified_track_query(q):
+        return "Which song or artist should I play?"
     q = re.sub(
         r"\s+(?:song|songs|music|video|videos)$", "", q, flags=re.IGNORECASE
     ).strip() or q
@@ -755,28 +784,11 @@ def _spotify_installed() -> bool:
     return _find_start_menu_shortcut("spotify") is not None
 
 
-def _attempt_play_first_spotify_result() -> None:
-    """Best-effort keyboard fallback for the desktop app after search URI."""
-    def _worker() -> None:
-        time.sleep(4.0)
-        try:
-            import pyautogui
-            pyautogui.press("enter")
-            time.sleep(0.8)
-            pyautogui.press("playpause")
-        except Exception as exc:
-            logger.info("Spotify keyboard playback fallback unavailable: %s", exc)
-
-    threading.Thread(
-        target=_worker,
-        daemon=True,
-        name="spotify-play-first",
-    ).start()
-
-
 def play_on_spotify(query: str | None = None) -> str:
     """Open Spotify and search for *query* (opens the app when installed)."""
     q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
+    if _is_unspecified_track_query(q):
+        return "Which song or artist should I play on Spotify?"
     if _is_generic_play_query(q):
         if _spotify_installed():
             try:
@@ -792,14 +804,13 @@ def play_on_spotify(query: str | None = None) -> str:
         try:
             os.startfile(uri)  # type: ignore[attr-defined]
             if track_id:
-                return f"Playing {q} on Spotify."
-            _attempt_play_first_spotify_result()
-            return f"Started Spotify playback for {q}."
+                return f"Opened {q} in Spotify."
+            return f"Searched Spotify for {q}. Select a result to start playback."
         except OSError:
             pass
     if track_id:
         webbrowser.open(f"https://open.spotify.com/track/{track_id}")
-        return f"Playing {q} on Spotify."
+        return f"Opened {q} in Spotify."
     webbrowser.open(
         "https://open.spotify.com/search/" + urllib.parse.quote_plus(q)
     )
@@ -1222,9 +1233,7 @@ class AutomationManager:
                 return True, self._reply(("open_url", "https://music.youtube.com"))
             m = re.match(r"^(?:play|put\s+on|listen\s+to)\s+(.+)$", raw, re.IGNORECASE)
             if m:
-                query = re.sub(r"\s+(?:song|songs|music|video|videos)$", "", m.group(1),
-                               flags=re.IGNORECASE).strip() or m.group(1)
-                return True, play_youtube(query)
+                return True, play_youtube(m.group(1))
             m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(m.group(1))
@@ -1332,9 +1341,21 @@ class AutomationManager:
             )
             if m:
                 return True, self._reply(("close_folder", m.group(1).strip()))
+            m = re.match(
+                r"^(?:close|exit)\s+(?:the\s+)?(.+?)\s+(?:folder|directory)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                return True, self._reply(("close_folder", m.group(1).strip()))
             m = re.match(r"^(?:close|quit|kill)\s+(?:the\s+)?(?:app|application|program)?\s*(.+)$", raw, re.IGNORECASE)
             if m and m.group(1).strip():
-                return True, self._reply(("close_app", m.group(1).strip()))
+                target = _strip_spoken_target(m.group(1).strip())
+                folder_path = _FOLDER_MAP.get(target.lower())
+                if folder_path and Path(os.path.expanduser(folder_path)).is_dir():
+                    return True, self._reply(("close_folder", folder_path))
+                if Path(os.path.expandvars(os.path.expanduser(target))).is_dir():
+                    return True, self._reply(("close_folder", target))
+                return True, self._reply(("close_app", target))
 
             # Type text (needs confirmation)
             m = re.match(r"^type\s+(.+)$", raw, re.IGNORECASE)

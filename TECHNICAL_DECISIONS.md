@@ -339,6 +339,16 @@ Permanent record of architectural decisions, environment findings, dependencies,
 
 ---
 
+## TD-031 — Stop Ambient Follow-Up Commands and Scope Desktop Actions (implemented)
+- **Date:** 2026-12-31
+- **Evidence:** The live startup log showed the greeting followed by wake-free capture and transcript `"Sherb."`. Further TTS replies repeatedly launched follow-up capture, and ambient transcripts were routed into weather searches. Spotify track resolution returned no ID in this environment, but the fallback still sent delayed Enter/play-pause keys to whichever window was focused. Folder closing matched any visible window title by substring.
+- **Voice (`voice_engine.py`, `chat_panel.py`):** TTS no longer arms follow-up capture by default. Only a response to an explicit wake-word or push-to-talk request may arm one five-second follow-up; a reply to that follow-up does not arm another. Startup greetings, typed replies, and failed TTS playback never arm capture. The engine exposes the capture origin through `last_capture_was_followup` so chat can consume the one-shot permission safely.
+- **Spotify (`automation.py`):** removed the delayed, unscoped keyboard fallback. If a track ID cannot be resolved, the desktop app opens the Spotify search URI and the response asks the user to select a result rather than claiming playback. Requests such as `"play this song"` now ask for a title/artist instead of searching for the literal word `"this"`.
+- **Folder closing (`automation.py`):** named-folder close commands now route through the folder closer. Window handling filters for `explorer.exe` and exact folder-title matches instead of sending `WM_CLOSE` to any window whose title contains the folder name.
+- **Verification:** 141/141 tests pass, including a regression for transcript routing (which previously raised an `AttributeError`), one-shot follow-up permissions, safe Spotify fallback, vague song clarification, `close Downloads`, and excluding non-Explorer windows. Headless startup and live overlay startup pass; the live startup log has no follow-up capture after the greeting. Real wake-word accuracy and Spotify playback remain user-acceptance items.
+
+---
+
 ## TD-029 — Runtime Hardening and Polished Package Compatibility (implemented)
 - **Date:** 2026-12-31
 - **Application context (`app_awareness.py`):** the polling loop now treats either process-name or window-title changes as a context update. This fixes stale AI/screen context when a browser or editor stays in the foreground while the open tab/document changes.
@@ -346,3 +356,13 @@ Permanent record of architectural decisions, environment findings, dependencies,
 - **Piper package compatibility (`voice_engine.py`):** TTS loading now imports `PiperVoice` and `download_voice` from `piper_tts`, matching the installed `piper-tts 1.9.3` package and removing use of the deprecated/diagnostically unresolved `piper.voice` namespace.
 - **Pylance validation:** Piper/TTS and TTS syntax diagnostics are clean. The remaining Windows module-source diagnostics for `win32gui`/`win32process` are interpreter/source-resolution limitations, not runtime import failures; live imports work through `pywin32`.
 - **Verification:** 133/133 unit tests pass after adding two focused regressions. Live Ollama chat returned `ready`; screen capture produced a 173 KB base64 JPEG payload and local vision analysis returned a result; Piper TTS loaded and the real app started with memory, Ollama, app awareness, Piper, Whisper/CUDA, behaviour, and the wake mic stream all initialising cleanly.
+
+---
+
+## TD-032 — Diagnose Wake Matches and Clarify Unspecified Playback Requests
+- **Date:** 2026-12-31
+- **Evidence:** A routing probe reproduced `execute("play the song")` passing `"the"` to YouTube search after stripping `"song"`. Runtime logs also contained the command transcript `"YouTube open Spotify"`, which the voice intent gate did not recognize as a command.
+- **Wake diagnostics (`voice_engine.py`):** keep the existing wake thresholds unchanged until a representative real-microphone sample is available. Log the exact transcript and Whisper `avg_logprob` / `no_speech_prob` values for each actual wake match.
+- **ASR cleanup (`voice_engine.py`):** remove a leading `"YouTube"` / `"you tube"` only when the remaining transcript begins with a recognized command or question. This addresses the observed fused wake-name transcription without treating ordinary YouTube mentions as wake words.
+- **Playback clarification (`automation.py`):** pass the full play request to the existing YouTube helper so it can detect vague phrases before removing suffix words. Unspecified titles such as `"the song"`, `"a song"`, or `"the track"` now ask for a title instead of searching or auto-playing an unrelated result.
+- **Verification:** 143/143 unit tests pass; `main.py --no-gui` and `git diff --check` pass. Pylance reports no new errors in the modified source. A live public lookup for `"Shape of You Ed Sheeran"` returned no Spotify track ID, so the honest fallback is search, not claimed playback. Real microphone activation and successful Spotify playback remain unverified.

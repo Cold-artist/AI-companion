@@ -425,3 +425,24 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Added two focused regression tests for repeated memory lifecycle calls and title-change app events.
 - 133/133 tests pass after the first polish pass.
 - Live end-to-end checks passed for Ollama, screen capture, local vision analysis, Piper loading, automation routing, and full app startup.
+
+---
+
+## Entry 51 — 2026-12-31 (Repeated visible failures and PRD re-audit)
+
+**User Prompts (verbatim):**
+> open the ai i cant see
+>
+> bro really this is so stupid ai comaanion plz go through everything again and make it smart its doesnt work how it need to be worked its just like a bug on scrreen
+>
+> cmmon man u have make him more fool it cant even open up a thing and do something its more useleess now then ever its showing a unexpected error everytime if i ask or do something its stupid
+>
+> cmmon man do something its more dumber now it cant open anyting or do something again read the prd and instruction and code take urtime and execute it how it should work according to it
+
+**Requirement:** Re-audit the voice/automation path against the PRD, address the recurring visible errors and requests that fail to execute, and keep real-world reliability claims tied to actual verification.
+
+**Action:**
+- Re-read the PRD, project instructions, handoff, technical decisions, and prompt history. Confirmed the previous `last_capture_was_followup` runtime crash fix is present and covered by tests.
+- Reproduced a concrete playback routing bug: `"play the song"` was reduced to the search query `"the"`. It now asks which song/artist to play; vague requests no longer trigger an unrelated search/autoplay.
+- Added a narrow cleanup for the observed Whisper transcript `"YouTube open Spotify"` and wake-match logs with exact transcript and segment scores. Wake thresholds were not changed without a representative live-microphone sample.
+- 143/143 tests pass and headless startup succeeds; the GUI was relaunched with the updated code. A live public lookup for `"Shape of You Ed Sheeran"` returned no Spotify track ID. Real microphone wake quality and actual Spotify playback remain unverified.

@@ -138,6 +138,7 @@ class ChatPanel(QWidget):
         self._researcher = researcher  # OnlineResearcher | None
         self._automation = automation  # AutomationManager | None
         self._tts_enabled = True    # user toggle
+        self._allow_followup_after_response = False
         # Optional callback fired when the user interacts (Phase 12 behaviour)
         self.on_user_activity = None
         self._bridge = _ResponseBridge()
@@ -343,13 +344,12 @@ class ChatPanel(QWidget):
         if error:
             self._add_bubble(f"⚠ {error}", "error")
             self.animation_state_changed.emit("idle")
+            self._allow_followup_after_response = False
         else:
             self._add_bubble(text, "assistant")
             self.animation_state_changed.emit("talking")
             # Speak the response if TTS is enabled and voice engine is ready
-            if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
-                self._voice.speak(text)
-            else:
+            if not self._speak_response(text):
                 # No TTS — immediately return to idle after a short display delay
                 self.animation_state_changed.emit("idle")
 
@@ -432,12 +432,11 @@ class ChatPanel(QWidget):
         if error:
             self._add_bubble(f"⚠ {error}", "error")
             self.animation_state_changed.emit("idle")
+            self._allow_followup_after_response = False
             return
         self._add_bubble(text, "assistant")
         self.animation_state_changed.emit("talking")
-        if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
-            self._voice.speak(text)
-        else:
+        if not self._speak_response(text):
             self.animation_state_changed.emit("idle")
 
     def _refresh_screen_status(self) -> None:
@@ -459,8 +458,13 @@ class ChatPanel(QWidget):
             self._add_bubble(text, "assistant")
 
     def _speak_if_enabled(self, text: str) -> bool:
+        return self._speak_response(text[:600])
+
+    def _speak_response(self, text: str) -> bool:
+        allow_followup = self._allow_followup_after_response
+        self._allow_followup_after_response = False
         if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
-            self._voice.speak(text[:600])
+            self._voice.speak(text, allow_followup=allow_followup)
             return True
         return False
 
@@ -543,14 +547,13 @@ class ChatPanel(QWidget):
         if error:
             self._add_bubble(f"⚠ {error}", "error")
             self.animation_state_changed.emit("idle")
+            self._allow_followup_after_response = False
             return
         self._add_bubble(text, "assistant")
         self.animation_state_changed.emit("talking")
-        if self._tts_enabled and self._voice is not None and self._voice.tts_ready:
-            # Avoid reading long source URLs aloud
-            spoken = text.split("\n\nSources:")[0][:600]
-            self._voice.speak(spoken)
-        else:
+        # Avoid reading long source URLs aloud.
+        spoken = text.split("\n\nSources:")[0][:600]
+        if not self._speak_response(spoken):
             self.animation_state_changed.emit("idle")
 
     # ------------------------------------------------------------------
@@ -640,8 +643,14 @@ class ChatPanel(QWidget):
         self._mic_btn.setText("🎤")
         self._mic_btn.setEnabled(True)
         if text.strip():
+            self._allow_followup_after_response = (
+                self._voice is not None
+                and not self._voice.last_capture_was_followup
+            )
             self._input.setText(text)
             self._send()
+        else:
+            self._allow_followup_after_response = False
 
     @Slot()
     def _on_listening_started(self) -> None:

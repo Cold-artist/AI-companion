@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-030 — Spotify playback, app/folder close commands, conservative wake misspelling recovery (all 13 phases complete)
-**Next agent starts here:** All 13 phases complete plus polish. No further PRD phase exists. Optional next: user acceptance review / further polish requests.
+**Last updated:** After TD-032 — wake transcript diagnostics, ASR wake-prefix cleanup, and ambiguous song clarification
+**Next agent starts here:** TD-032 passes the regression suite and headless startup check. The GUI was restarted and its overlay, Ollama, Piper, CUDA Whisper, and wake stream initialized. Real microphone wake and Spotify playback still need user acceptance testing; do not claim playback when Spotify only opened search.
 
 ---
 
@@ -21,18 +21,28 @@
 | 10 | Online Intelligence | ✅ Complete |
 | 11 | Computer Automation | ✅ Complete |
 | 12 | Behaviour Engine | ✅ Complete |
-| 13 | Optimisation & Stability | ✅ Complete |
+| 13 | Optimisation & Stability | 🔄 Reliability follow-up |
+
+## Current Task and Verification
+
+- **Active phase:** Phase 13 — reliability follow-up.
+- **Last completed task:** TD-032 — log exact wake-match transcripts and segment scores, normalize the observed fused wake misrecognition, and ask for a track title on vague playback requests.
+- **Current working state:** GUI relaunched successfully. Startup log confirms the overlay, Ollama, Piper TTS, CUDA Whisper, and wake stream initialized; a live voice command was not performed during this check.
+- **Files modified for this task:** `src/companion/modules/voice_engine.py`, `src/companion/modules/automation.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`. No files created and no dependencies added. `chat_panel.py` also remains modified from the preceding TD-031 work.
+- **Testing:** 143/143 unit tests pass; `main.py --no-gui` and `git diff --check` pass. Pylance found no new source errors; existing Windows module-source warnings remain.
+- **Incomplete work:** User acceptance of real-microphone wake, actual Spotify playback, and graceful app closing.
 
 ---
 
 ## What Works Right Now
 
-- **Spotify and close controls (TD-030)** — explicit app closes execute immediately, folder windows can close, media play/pause/next/previous work through system media keys, and Spotify uses direct track URIs when publicly resolvable with a desktop search fallback. Wake matching accepts close Whisper misspellings only beside an explicit hey-like call word. 134/134 tests pass.
+- **Voice and ambiguous playback guard (TD-032)** — wake matches now log the exact recognized phrase and Whisper segment scores; command STT removes the observed fused `"YouTube open Spotify"` wake misrecognition only when it precedes a recognized request. `"play the song"` and similarly unspecified song/track requests ask for a title instead of searching for `"the"` and auto-opening an unrelated video. One-shot follow-up permissions and the safe Spotify search fallback from TD-031 remain. 143/143 tests pass; real microphone wake and Spotify playback remain unverified.
+- **Spotify and close controls (TD-030)** — explicit app-close commands terminate matching processes, folder windows can close, and media play/pause/next/previous use system media keys. Spotify opens a resolved track URI when lookup succeeds; otherwise it opens a search page without claiming playback. Wake matching accepts close Whisper misspellings only beside an explicit hey-like call word.
 - **Runtime polish pass (TD-029)** — app awareness now refreshes when a window title/tab/document changes even if the process stays the same; repeated memory database start/stop calls are safe; Piper TTS uses the current `piper_tts` package API and loads successfully. Live verification passed for Ollama chat, screen capture, local moondream vision, automation routing, app startup, memory, Piper, and Whisper. 133/133 tests pass.
 - **Friendly replies, any app/folder, open+play, strict wake (TD-028)** — browser opens reply "Opened YouTube." instead of the URL. Spoken tails like "app in my laptop" are stripped; direct paths, user folders, folder names and file names all open from "open X"; replies use names, not paths. "open spotify and play <song>" opens Spotify with the song searched; "play <song>" plays the first YouTube video. Wake is strict "hey shubh" again (sup/ssup/shup removed). 131/131 tests pass.
-- **Screen, apps, wake and follow-up fixes (TD-027)** — "what am I doing / what did I open / what is going on / can you see my screen" routes to local vision and names the active app + window title. Repeated commands ("open up the Notepad open the Notepad") collapse to one; "open file manager" no longer opens a random file; WhatsApp/Spotify prefer the desktop app then the web; "play music" opens YouTube Music, "play X on spotify" opens Spotify search, "play X" opens YouTube search. More apps added plus Start Menu lookup. Wake accepts "hey ssup"/"shoobh"; wake-window noise is ignored unless it looks like a command. After TTS ends the companion listens 5 s for a follow-up without the wake word. AI gives fuller answers without "want to know more?" teasers. 126/126 tests pass.
+- **Screen, apps, wake and follow-up fixes (TD-027)** — "what am I doing / what did I open / what is going on / can you see my screen" routes to local vision and names the active app + window title. Repeated commands ("open up the Notepad open the Notepad") collapse to one; "open file manager" no longer opens a random file; WhatsApp/Spotify prefer the desktop app then the web; "play music" opens YouTube Music, "play X on spotify" opens Spotify search, "play X" opens YouTube search. More apps added plus Start Menu lookup. Wake-window noise is ignored unless it looks like a command. Follow-up behavior was later narrowed in TD-031 to one follow-up after an explicit voice request. AI gives fuller answers without "want to know more?" teasers. 126/126 tests pass.
 
-Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app:
+The GUI has launched successfully in prior live checks; this task verifies startup, not every listed interactive feature:
 
 - **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip, 260×300 default, walks around the desktop (left/right/up/down) with a walk cycle, turns toward the cursor.
 - **System tray** — hide/show, open chat, exit.
@@ -51,7 +61,7 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 - **Voice reliability fixes (TD-023)** — wake detection and command capture now share one open mic stream (the old second stream produced empty transcripts). Wake phrase now needs "hey" before the name, like Alexa. Command STT uses `base.en` with a command prompt, VAD and repeat cleanup; automation strips "Hey," / "Let's" and accepts YouTube aliases. Typed chat messages no longer show the listening state or aura. 117/117 tests pass; simulated wake→capture test passed; one app instance is running.
 - **Stability fixes (Phase 13)** — Piper TTS loads and speaks again with piper-tts 1.9.3 (`download_voice` + `PiperVoice.load` + `synthesize()`); character framing improved (scale 0.95, camera z=10.5); GPU antialiasing set to Medium; `ai.keep_alive` config (default 5m) passed to Ollama; TTS voice downloaded to `data/piper_models/`. Verified by running the app and checking a desktop screenshot: character visible and larger, log clean with Piper loaded.
 - **Behaviour engine (Phase 12)** — greets on start, moods (neutral/happy/curious/concerned), never sleeps or sits, reacts to app activity (happy for media/games, curious for work apps, quiet for calls), celebrates completed tasks, and sends break reminders after 60 min of active work. All features are configurable under `behaviour.*`.
-- **Computer automation (Phase 11)** — launches apps by name, closes apps after confirmation, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
+- **Computer automation (Phase 11)** — launches apps by name, handles explicit close commands, searches local files, opens/creates folders, opens projects, opens URLs, fills web forms (submit needs confirmation), types text and clicks mouse after confirmation, safe calculator, simple reminders. Confirmation flow works with `yes`/`no` replies in chat. Menu items "Open application" and "Search files".
 - **Online intelligence (Phase 10)** — detects internet availability; searches Bing HTML (no API key; DuckDuckGo HTML is a fallback because it returns 403), adds job-board search links for job requests; optionally drives Chrome through Playwright; fetches top result pages; summarises with the local chat model; always appends source references. Chat routes online requests (e.g. "search the internet for…", "latest news", "find current jobs") to research. Right-click menu has "Search the internet". Offline requests get an honest message; local features keep working. Only the user's query and public snippets go to the network — no memory or app data.
 
 ---
@@ -91,13 +101,12 @@ Running `& '.\\.venv\\Scripts\\python.exe' main.py` launches a fully working app
 
 ## Exact Next Task
 
-All 13 PRD phases are complete. No further phase is authorised without a new user request.
+Continue Phase 13 reliability work:
+1. Verify wake-word capture with the user's real microphone and inspect the newly logged transcript/segment scores.
+2. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
+3. Replace `close_app()` process termination with graceful window-close behavior so unsaved work is not silently lost.
 
-Optional polish items if the user asks:
-- Mouse-gaze / look-towards-cursor behaviour (QML has no gaze property yet).
-- Memory management UI in the chat panel (view/edit/delete memories).
-- Longer soak test (hours) to confirm stability.
-- Improve the 3D character likeness further (optional, model/Blender work).
+Do not report real-microphone activation, Spotify playback, or safe unsaved-work handling as verified until each is tested.
 
 ---
 
@@ -132,7 +141,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 110 tests (Phases 1-13 + polish, all pass)
+├── tests/test_foundation.py                 143 tests (Phases 1-13 + polish, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -177,9 +186,9 @@ AI companion/
 ## Rules for the Next Agent
 
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
-2. Wait for user approval, all phases are complete; wait for user requests. Do not skip phases.
+2. Continue the active Phase 13 reliability follow-up; get user approval before starting unrelated work.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 110 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 143 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -203,3 +212,6 @@ AI companion/
 | Behaviour engine GUI animation wiring not visually checked | Low | State/expression changes use a thread-safe signal bridge. |
 | Long-running soak test not measured | Info | Unit stability runs only (300 behaviour ticks, 150 memory rows). |
 | Mouse gaze is a simple body-yaw/pitch, not eye tracking | Low | Added in TD-019; uses `lookYaw`/`lookPitch`. |
+| Real microphone wake behavior has not been acceptance-tested | High | TD-032 logs the exact matched transcript and Whisper segment scores; capture still needs user testing. |
+| Spotify may open search instead of playing | High | Direct track lookup is best-effort; fallback requires the user to select a result. |
+| Explicit app closing uses process termination | High | May discard unsaved work; replace with graceful window close before release. |

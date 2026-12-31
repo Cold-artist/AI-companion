@@ -396,7 +396,65 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         v = VoiceEngine()
         v.speak("hello world")
         self.assertEqual(v._tts_queue.qsize(), 1)
-        self.assertEqual(v._tts_queue.get_nowait(), "hello world")
+        self.assertEqual(v._tts_queue.get_nowait(), ("hello world", False))
+
+    def test_followup_is_only_armed_for_requested_spoken_replies(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import companion.modules.voice_engine as voice_engine
+
+        v = voice_engine.VoiceEngine()
+        v._tts_ready = True
+        v._piper = SimpleNamespace(config=SimpleNamespace(sample_rate=22050))
+        sounddevice = SimpleNamespace(play=lambda *args, **kwargs: None, wait=lambda: None)
+        pcm = b"\x00\x00\x01\x00"
+        with patch.dict(sys.modules, {"sounddevice": sounddevice}):
+            with patch.object(voice_engine, "_synthesise_pcm", return_value=pcm):
+                v._do_speak("startup greeting")
+                self.assertFalse(v._followup_pending)
+                v._do_speak("voice reply", allow_followup=True)
+        self.assertTrue(v._followup_pending)
+        self.assertGreater(v._followup_at, 0.0)
+
+    def test_chat_followup_permission_is_consumed_once(self) -> None:
+        from types import SimpleNamespace
+        from companion.chat_panel import ChatPanel
+
+        spoken: list[tuple[str, bool]] = []
+        panel = SimpleNamespace(
+            _allow_followup_after_response=True,
+            _tts_enabled=True,
+            _voice=SimpleNamespace(
+                tts_ready=True,
+                speak=lambda text, *, allow_followup: spoken.append((text, allow_followup)),
+            ),
+        )
+        self.assertTrue(ChatPanel._speak_response(panel, "answer"))
+        self.assertFalse(panel._allow_followup_after_response)
+        panel._allow_followup_after_response = False
+        self.assertTrue(ChatPanel._speak_response(panel, "follow-up answer"))
+        self.assertEqual(spoken, [("answer", True), ("follow-up answer", False)])
+
+    def test_transcript_routes_followup_permission_without_crashing(self) -> None:
+        from types import SimpleNamespace
+        from companion.chat_panel import ChatPanel
+
+        sent: list[str] = []
+        voice = SimpleNamespace(last_capture_was_followup=False)
+        panel = SimpleNamespace(
+            on_user_activity=None,
+            _mic_btn=SimpleNamespace(setText=lambda _text: None, setEnabled=lambda _enabled: None),
+            _input=SimpleNamespace(setText=sent.append),
+            _voice=voice,
+            _send=lambda: sent.append("sent"),
+        )
+        ChatPanel._on_transcript(panel, "open Spotify")
+        self.assertTrue(panel._allow_followup_after_response)
+        self.assertEqual(sent, ["open Spotify", "sent"])
+
+        voice.last_capture_was_followup = True
+        ChatPanel._on_transcript(panel, "what next")
+        self.assertFalse(panel._allow_followup_after_response)
 
     def test_stop_sends_sentinel(self) -> None:
         from companion.modules.voice_engine import VoiceEngine
@@ -1128,11 +1186,76 @@ class TestPhase11Automation(unittest.TestCase):
         original = _auto.close_folder
         _auto.close_folder = lambda name: f"Closed folder {name}."
         try:
-            handled, reply = AutomationManager().execute("close folder Downloads")
+            commands = (
+                AutomationManager().execute("close folder Downloads"),
+                AutomationManager().execute("close Downloads folder"),
+            )
         finally:
             _auto.close_folder = original
+        self.assertEqual(
+            commands,
+            (
+                (True, "Closed folder Downloads."),
+                (True, "Closed folder Downloads."),
+            ),
+        )
+
+    def test_close_named_downloads_folder(self) -> None:
+        import tempfile
+        import companion.modules.automation as _auto
+
+        original_path = _auto._FOLDER_MAP["downloads"]
+        original_close = _auto.close_folder
+        calls: list[str] = []
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _auto._FOLDER_MAP["downloads"] = tmp
+                _auto.close_folder = lambda path: calls.append(str(path)) or "Closed folder."
+                handled, reply = _auto.AutomationManager().execute("close Downloads")
+        finally:
+            _auto._FOLDER_MAP["downloads"] = original_path
+            _auto.close_folder = original_close
         self.assertTrue(handled)
-        self.assertEqual(reply, "Closed folder Downloads.")
+        self.assertEqual(calls, [tmp])
+        self.assertEqual(reply, "Closed folder.")
+
+    def test_close_folder_ignores_non_explorer_windows(self) -> None:
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+
+        closed: list[int] = []
+        titles = {
+            1: "Downloads - Brave",
+            2: "Downloads - File Explorer",
+        }
+        process_names = {1: "brave.exe", 2: "explorer.exe"}
+        fake_gui = SimpleNamespace(
+            IsWindowVisible=lambda hwnd: True,
+            GetWindowText=lambda hwnd: titles[hwnd],
+            SendMessage=lambda hwnd, *_args: closed.append(hwnd),
+            EnumWindows=lambda callback, param: [
+                callback(hwnd, param) for hwnd in titles
+            ],
+        )
+        fake_process = SimpleNamespace(
+            GetWindowThreadProcessId=lambda hwnd: (1, hwnd),
+        )
+        fake_psutil = SimpleNamespace(
+            Error=Exception,
+            Process=lambda pid: SimpleNamespace(name=lambda: process_names[pid]),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Downloads"
+            with patch.dict(sys.modules, {
+                "win32gui": fake_gui,
+                "win32process": fake_process,
+                "psutil": fake_psutil,
+            }):
+                reply = _auto.close_folder(folder)
+        self.assertEqual(closed, [2])
+        self.assertIn("Closed 1 Explorer window", reply)
 
     def test_reminder_command(self) -> None:
         from companion.modules.automation import AutomationManager
@@ -1585,7 +1708,91 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
             _auto.os.startfile = orig_start
             _auto.resolve_spotify_track_id = orig_track
         self.assertTrue(started and started[0] == "spotify:track:abc123")
-        self.assertIn("Playing", reply)
+        self.assertIn("Opened", reply)
+
+    def test_spotify_search_does_not_send_unscoped_keyboard_input(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import play_on_spotify
+        from unittest.mock import patch
+
+        opened: list[str] = []
+        original_installed = _auto._spotify_installed
+        original_startfile = _auto.os.startfile
+        original_resolve = _auto.resolve_spotify_track_id
+        _auto._spotify_installed = lambda: True
+        _auto.os.startfile = lambda uri: opened.append(uri)
+        _auto.resolve_spotify_track_id = lambda query: None
+        try:
+            with patch.object(_auto.threading, "Thread", side_effect=AssertionError):
+                reply = play_on_spotify("shape of you")
+        finally:
+            _auto._spotify_installed = original_installed
+            _auto.os.startfile = original_startfile
+            _auto.resolve_spotify_track_id = original_resolve
+        self.assertEqual(opened, ["spotify:search:shape%20of%20you"])
+        self.assertIn("Select a result", reply)
+
+    def test_unspecified_song_request_asks_for_a_title(self) -> None:
+        from companion.modules.automation import AutomationManager, play_on_spotify, play_youtube
+
+        for query in (
+            "this song", "the song", "the songs", "a song", "the track", "something",
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(
+                    play_on_spotify(query),
+                    "Which song or artist should I play on Spotify?",
+                )
+                self.assertEqual(
+                    play_youtube(query),
+                    "Which song or artist should I play?",
+                )
+        for command, expected in (
+            ("open Spotify and play the song", "Which song or artist should I play on Spotify?"),
+            ("play this song", "Which song or artist should I play?"),
+            ("play the song", "Which song or artist should I play?"),
+            ("play the songs", "Which song or artist should I play?"),
+        ):
+            with self.subTest(command=command):
+                handled, reply = AutomationManager().execute(command)
+                self.assertTrue(handled)
+                self.assertEqual(reply, expected)
+
+    def test_ambiguous_youtube_play_does_not_search_or_autoplay(self) -> None:
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+
+        with (
+            patch.object(_auto, "resolve_youtube_video") as resolve_video,
+            patch.object(_auto.webbrowser, "open") as open_url,
+        ):
+            handled, reply = AutomationManager().execute("play the song")
+
+        self.assertTrue(handled)
+        self.assertEqual(reply, "Which song or artist should I play?")
+        resolve_video.assert_not_called()
+        open_url.assert_not_called()
+
+    def test_transcribe_removes_observed_wake_word_mishearing(self) -> None:
+        from types import SimpleNamespace
+        import numpy as np
+        from companion.modules.voice_engine import VoiceEngine, _strip_asr_wake_echo
+
+        class _Model:
+            def transcribe(self, audio, **kwargs):
+                return [SimpleNamespace(text="YouTube open Spotify")], None
+
+        voice = VoiceEngine()
+        voice._command_whisper = _Model()
+        self.assertEqual(
+            voice._transcribe_command(np.zeros(160, dtype=np.float32)),
+            "open Spotify",
+        )
+        self.assertEqual(
+            _strip_asr_wake_echo("YouTube tutorials are useful."),
+            "YouTube tutorials are useful.",
+        )
 
     def test_open_file_manager_is_not_a_file_search(self) -> None:
         import companion.modules.automation as _auto

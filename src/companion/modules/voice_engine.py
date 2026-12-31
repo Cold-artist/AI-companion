@@ -310,6 +310,16 @@ def _strip_hey_prefix(transcript: str) -> str:
     return s.strip()
 
 
+def _strip_asr_wake_echo(transcript: str) -> str:
+    """Remove a common fused wake-word misrecognition before a clear request."""
+    match = re.match(r"^(?:you\s*tube)\b[\s,.:;!?\-]+", transcript, re.IGNORECASE)
+    if match:
+        remainder = transcript[match.end():].strip()
+        if _looks_like_command(remainder):
+            return remainder
+    return transcript.strip()
+
+
 def strip_wake_phrase(transcript: str, phrase: str = WAKE_PHRASE,
                       alts: list[str] | None = None) -> str:
     """Remove the wake phrase (and a leading "hey") from a transcript."""
@@ -419,10 +429,10 @@ class VoiceEngine:
         self._resume_after = 0.0
         self._last_queued_text = ""
         self._last_queued_at = 0.0
-        # After the companion finishes speaking it listens for a short
-        # follow-up (e.g. "yes, tell me more") without the wake word.
+        # A follow-up is armed only after an explicitly requested voice reply.
         self._followup_pending = False
         self._followup_at = 0.0
+        self._last_capture_was_followup = False
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -629,6 +639,7 @@ class VoiceEngine:
                             self._capture_from_queue(
                                 audio_q, wait_for_speech=False,
                                 no_speech_timeout=5.0,
+                                is_followup=True,
                             )
                             self._resume_after = max(self._resume_after, time.time() + 0.6)
                             continue
@@ -707,6 +718,7 @@ class VoiceEngine:
                             log_prob_threshold=-1.0,
                             temperature=0.0,
                         )
+                        segments = list(segments)
                         transcript = " ".join(s.text for s in segments).strip()
                     except Exception as exc:
                         logger.warning("Wake-word transcription error: %s", exc)
@@ -725,12 +737,21 @@ class VoiceEngine:
                             logger.debug("Wake window transcript: %r", transcript)
 
                     if _phrase_detected(transcript, self._wake_phrase, self._wake_alts):
+                        segment_quality = "; ".join(
+                            "avg_logprob=%.2f, no_speech_prob=%.2f"
+                            % (segment.avg_logprob, segment.no_speech_prob)
+                            for segment in segments
+                        )
                         # Keep the whole window. The command may already be
                         # inside it ("hey shubh open notepad") or start right
                         # after it (still in the queue).
                         ring_audio = np.concatenate(ring, axis=0).flatten()
-                        logger.info("Wake phrase %r detected! Capturing command…",
-                                    self._wake_phrase)
+                        logger.info(
+                            "Wake phrase %r detected in %r (%s); capturing command…",
+                            self._wake_phrase,
+                            transcript[:120],
+                            segment_quality or "no segment confidence available",
+                        )
                         ring.clear()
                         ring_len = 0
                         since_eval = 0
@@ -793,6 +814,7 @@ class VoiceEngine:
         transcript = strip_wake_phrase(
             transcript, self._wake_phrase, self._wake_alts
         )
+        transcript = _strip_asr_wake_echo(transcript)
         transcript = _strip_hey_prefix(transcript)
         return transcript.strip()
 
@@ -802,6 +824,7 @@ class VoiceEngine:
         wait_for_speech: bool = False,
         initial_audio: np.ndarray | None = None,
         no_speech_timeout: float | None = None,
+        is_followup: bool = False,
     ) -> None:
         """Capture a spoken command from an already-open mic stream queue.
 
@@ -811,6 +834,7 @@ class VoiceEngine:
 
         Caller must set ``self._listening = True`` before calling.
         """
+        self._last_capture_was_followup = is_followup
         if self.on_listening_start:
             self.on_listening_start()
 
@@ -957,7 +981,7 @@ class VoiceEngine:
     # TTS
     # ------------------------------------------------------------------
 
-    def speak(self, text: str) -> None:
+    def speak(self, text: str, *, allow_followup: bool = False) -> None:
         """Queue text for TTS playback (non-blocking)."""
         if not text.strip():
             return
@@ -968,16 +992,18 @@ class VoiceEngine:
             return
         self._last_queued_text = text
         self._last_queued_at = now
-        self._tts_queue.put(text)
+        self._tts_queue.put((text, allow_followup))
 
     def _tts_worker(self) -> None:
         while True:
             item = self._tts_queue.get()
             if item is None:
                 break
-            self._do_speak(item)
+            text, allow_followup = item
+            self._do_speak(text, allow_followup=allow_followup)
 
-    def _do_speak(self, text: str) -> None:
+    def _do_speak(self, text: str, *, allow_followup: bool = False) -> None:
+        played = False
         try:
             import sounddevice as sd
 
@@ -1000,6 +1026,7 @@ class VoiceEngine:
             sr = self._piper.config.sample_rate
             sd.play(raw, samplerate=sr, blocking=True)
             sd.wait()
+            played = True
 
         except Exception as exc:
             logger.error("TTS playback error: %s", exc)
@@ -1009,9 +1036,8 @@ class VoiceEngine:
             # Hold off wake-word detection briefly so the mic does not hear
             # the tail of our own voice as a new command.
             self._resume_after = max(self._resume_after, time.time() + 1.5)
-            # After a reply, listen briefly for a follow-up question.
-            self._followup_pending = True
-            self._followup_at = time.time() + 1.6
+            self._followup_pending = allow_followup and played
+            self._followup_at = time.time() + 1.6 if self._followup_pending else 0.0
             if self.on_tts_end:
                 self.on_tts_end()
 
@@ -1047,6 +1073,10 @@ class VoiceEngine:
     @property
     def is_speaking(self) -> bool:
         return self._speaking
+
+    @property
+    def last_capture_was_followup(self) -> bool:
+        return self._last_capture_was_followup
 
     # ------------------------------------------------------------------
     # Internal
