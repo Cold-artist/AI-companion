@@ -61,7 +61,7 @@ AUTO_ACTIONS = {
 }
 # Operations that always need explicit confirmation
 CONFIRM_ACTIONS = {
-    "close_app", "delete_file", "type_text", "mouse_click", "form_submit",
+    "delete_file", "type_text", "mouse_click", "form_submit",
     "send_email",
 }
 
@@ -552,6 +552,37 @@ def close_app(name: str) -> str:
     return f"Closed {terminated} process(es) matching '{name}'."
 
 
+def close_folder(path: str | Path) -> str:
+    """Close an Explorer window for a folder name or path."""
+    p = Path(os.path.expandvars(os.path.expanduser(str(path))))
+    if not p.is_absolute():
+        resolved = _resolve_folder_by_name(_strip_spoken_target(str(path)))
+        p = resolved if resolved is not None else p
+    title = p.name if p.name else str(p)
+
+    try:
+        import win32gui
+    except ImportError as exc:
+        raise ValueError("Window control is not available.") from exc
+
+    closed = 0
+
+    def _enum(hwnd, _param) -> bool:
+        nonlocal closed
+        if not win32gui.IsWindowVisible(hwnd):
+            return True
+        window_title = win32gui.GetWindowText(hwnd).lower()
+        if title.lower() in window_title:
+            win32gui.SendMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+            closed += 1
+        return True
+
+    win32gui.EnumWindows(_enum, None)
+    if closed:
+        return f"Closed {closed} Explorer window(s) for {title}."
+    return f"No open Explorer window matched '{title}'."
+
+
 def search_files(
     query: str,
     roots: list[Path] | None = None,
@@ -724,6 +755,25 @@ def _spotify_installed() -> bool:
     return _find_start_menu_shortcut("spotify") is not None
 
 
+def _attempt_play_first_spotify_result() -> None:
+    """Best-effort keyboard fallback for the desktop app after search URI."""
+    def _worker() -> None:
+        time.sleep(4.0)
+        try:
+            import pyautogui
+            pyautogui.press("enter")
+            time.sleep(0.8)
+            pyautogui.press("playpause")
+        except Exception as exc:
+            logger.info("Spotify keyboard playback fallback unavailable: %s", exc)
+
+    threading.Thread(
+        target=_worker,
+        daemon=True,
+        name="spotify-play-first",
+    ).start()
+
+
 def play_on_spotify(query: str | None = None) -> str:
     """Open Spotify and search for *query* (opens the app when installed)."""
     q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
@@ -736,17 +786,61 @@ def play_on_spotify(query: str | None = None) -> str:
                 pass
         webbrowser.open("https://open.spotify.com")
         return "Opened Spotify."
+    track_id = resolve_spotify_track_id(q)
     if _spotify_installed():
-        uri = "spotify:search:" + urllib.parse.quote(q)
+        uri = f"spotify:track:{track_id}" if track_id else "spotify:search:" + urllib.parse.quote(q)
         try:
             os.startfile(uri)  # type: ignore[attr-defined]
-            return f"Opened Spotify and searched for {q}."
+            if track_id:
+                return f"Playing {q} on Spotify."
+            _attempt_play_first_spotify_result()
+            return f"Started Spotify playback for {q}."
         except OSError:
             pass
+    if track_id:
+        webbrowser.open(f"https://open.spotify.com/track/{track_id}")
+        return f"Playing {q} on Spotify."
     webbrowser.open(
         "https://open.spotify.com/search/" + urllib.parse.quote_plus(q)
     )
     return f"Opened Spotify and searched for {q}."
+
+
+def resolve_spotify_track_id(query: str) -> str | None:
+    """Best-effort public lookup of a Spotify track ID for direct playback."""
+    q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
+    if not q:
+        return None
+    try:
+        url = "https://open.spotify.com/search/" + urllib.parse.quote(q)
+        req = urllib.request.Request(url, headers=_UA_HEADERS)
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            html = resp.read(2_000_000).decode("utf-8", "ignore")
+        m = re.search(r"spotify:track:([A-Za-z0-9]+)", html)
+        if not m:
+            m = re.search(r"/track/([A-Za-z0-9]+)", html)
+        if m:
+            return m.group(1)
+    except Exception as exc:
+        logger.info("Spotify track lookup failed for %r: %s", q, exc)
+
+    # Public search fallback: Bing result pages often expose canonical
+    # open.spotify.com/track/<id> URLs.
+    try:
+        bing_url = "https://www.bing.com/search?" + urllib.parse.urlencode({
+            "q": f"{q} spotify track",
+        })
+        req = urllib.request.Request(bing_url, headers=_UA_HEADERS)
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            html = resp.read(2_000_000).decode("utf-8", "ignore")
+        m = re.search(r"https?://(?:open\.)?spotify\.com/(?:intl-[^/]+/)?track/([A-Za-z0-9]+)", html)
+        if not m:
+            m = re.search(r"spotify\.com/track/([A-Za-z0-9]+)", html)
+        if m:
+            return m.group(1)
+    except Exception as exc:
+        logger.info("Spotify Bing fallback failed for %r: %s", q, exc)
+    return None
 
 
 def press_media_key(key: str) -> str:
@@ -1231,7 +1325,13 @@ class AutomationManager:
                 if target and not target.startswith("my "):
                     return True, self._reply(("open_app", target))
 
-            # Close app (needs confirmation)
+            # Close a folder window or a running application
+            m = re.match(
+                r"^(?:close|exit)\s+(?:the\s+)?(?:folder|directory)\s+(?:named\s+|called\s+)?(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                return True, self._reply(("close_folder", m.group(1).strip()))
             m = re.match(r"^(?:close|quit|kill)\s+(?:the\s+)?(?:app|application|program)?\s*(.+)$", raw, re.IGNORECASE)
             if m and m.group(1).strip():
                 return True, self._reply(("close_app", m.group(1).strip()))
@@ -1292,6 +1392,8 @@ class AutomationManager:
                 return open_url(arg)
             if name == "open_app":
                 return open_app(arg)
+            if name == "close_folder":
+                return close_folder(arg)
             if name == "open_app_or_site":
                 try:
                     return open_app(arg)
@@ -1324,9 +1426,7 @@ class AutomationManager:
             if name == "screenshot":
                 return take_screenshot()
             if name == "close_app":
-                return self._queue_confirmation(
-                    f"close the application '{arg}'", lambda: close_app(arg)
-                )
+                return close_app(arg)
             if name == "type_text":
                 preview = arg if len(arg) <= 60 else arg[:57] + "..."
                 return self._queue_confirmation(

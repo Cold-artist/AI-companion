@@ -328,6 +328,17 @@ Permanent record of architectural decisions, environment findings, dependencies,
 
 ---
 
+## TD-030 — Spotify Playback, Close Commands, and Wake Misspelling Recovery (implemented)
+- **Date:** 2026-12-31
+- **Wake reliability (`voice_engine.py`):** added a conservative edit-distance fallback for the name token only when an explicit hey-like call word appears in the same transcript. The fallback accepts close Whisper substitutions while keeping `"hey sup"` and `"hey ssup"` from waking.
+- **Spotify playback (`automation.py`):** `resolve_spotify_track_id()` first checks Spotify public search HTML and then Bing canonical Spotify track links. `play_on_spotify()` opens `spotify:track:<id>` for direct playback when an ID is found. If lookup fails, it opens `spotify:search:<query>` and starts a 4-second desktop playback fallback that presses Enter and the play/pause media key.
+- **Close apps (`automation.py`):** explicit `close`, `quit`, or `kill <app>` commands now execute immediately through `close_app()` instead of waiting for confirmation. `requires_confirmation("close_app")` is false.
+- **Close folders (`automation.py`):** added `close_folder()` and routing for `close folder <name>` and `close <name> folder`; visible Explorer windows matching the folder name receive `WM_CLOSE`.
+- **Media controls (`automation.py`):** pause/resume/play/pause/next/previous/mute and volume commands use PyAutoGUI media keys.
+- **Verification:** 134/134 unit tests pass, including close-app, close-folder, Spotify direct-URI, compound Spotify, media routing, strict wake, and wake misspelling checks. Live media pause routing and headless startup pass. Real microphone wake and live desktop window control still require spoken visual verification.
+
+---
+
 ## TD-029 — Runtime Hardening and Polished Package Compatibility (implemented)
 - **Date:** 2026-12-31
 - **Application context (`app_awareness.py`):** the polling loop now treats either process-name or window-title changes as a context update. This fixes stale AI/screen context when a browser or editor stays in the foreground while the open tab/document changes.

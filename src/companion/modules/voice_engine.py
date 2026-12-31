@@ -162,6 +162,14 @@ def _wake_token(word: str, require_hey: bool = False) -> bool:
     skeleton = "".join(ch for ch in w if ch not in "aeiouy")
     if skeleton in _WAKE_SKELETONS:
         return True
+    # Short, conservative edit-distance fallback only beside a clear hey-like
+    # call word. This catches common Whisper substitutions such as
+    # "shove", "shub", "shuv", "shoob", and "shupa" without matching a bare
+    # name or a normal word on its own.
+    if require_hey:
+        for known in ("shubh", "shub", "shuba", "shubha", "shoobh", "subh"):
+            if _edit_distance(w, known) <= 1:
+                return True
     return False
 
 

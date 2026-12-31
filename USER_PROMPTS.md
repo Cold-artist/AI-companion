@@ -391,6 +391,24 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 
 ---
 
+## Entry 50 — 2026-12-31 (Spotify playback and app/folder close commands)
+
+**User Prompt (verbatim):** `so work on remaning issue becox its not trigering nost of the time while calling him and his so stupid most of the task he cant perform 1 ( if i say open spotify and play this song it just search it cant play pause or even cant close the app its same for every app and folder ) first work all this`
+
+**Requirement:** Improve wake reliability and make app/folder close plus Spotify play/pause controls work.
+
+**Action:**
+- Added a conservative one-character wake-name fallback beside a clear "hey/hay/hi/hello" call word, so common Whisper mishearings such as "shove" and "shoob" trigger without restoring loose greetings.
+- Added direct Spotify track lookup with public page and Bing fallbacks; direct `spotify:track:<id>` URIs now launch playback when a public track ID is found.
+- Added a short Spotify desktop keyboard fallback after `spotify:search:` so a search can attempt to select/play the first result.
+- Added media play/pause routing for existing volume/media commands.
+- Removed confirmation for explicit close-app commands; `close <app>` now terminates matching processes immediately.
+- Added `close folder <name>` and `close <folder> folder` routing for Explorer windows.
+- Added focused close and folder tests.
+- 134/134 tests pass.
+
+---
+
 ## Entry 49 — 2026-12-31 (Comprehensive polish audit and runtime hardening)
 
 **User Prompt (verbatim):** `actually there are lot of flaws for now in this ai comapanion can uread all the code and make it perfect workinh ai comapnion with most polished version`

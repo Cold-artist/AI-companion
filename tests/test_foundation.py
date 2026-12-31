@@ -995,6 +995,7 @@ class TestPhase11Automation(unittest.TestCase):
         self.assertTrue(AutomationManager.requires_confirmation("type_text"))
         self.assertTrue(AutomationManager.requires_confirmation("form_submit"))
         self.assertFalse(AutomationManager.requires_confirmation("open_app"))
+        self.assertFalse(AutomationManager.requires_confirmation("close_app"))
         self.assertFalse(AutomationManager.requires_confirmation("search_files"))
 
     def test_execute_calculate(self) -> None:
@@ -1107,13 +1108,31 @@ class TestPhase11Automation(unittest.TestCase):
         a.confirm(False)
         self.assertIsNone(a.pending_description)
 
-    def test_close_app_requires_confirmation(self) -> None:
+    def test_close_app_executes_without_confirmation(self) -> None:
+        import companion.modules.automation as _auto
         from companion.modules.automation import AutomationManager
         a = AutomationManager()
-        handled, reply = a.execute("close notepad")
+        original = _auto.close_app
+        _auto.close_app = lambda name: f"Closed {name}."
+        try:
+            handled, reply = a.execute("close notepad")
+        finally:
+            _auto.close_app = original
         self.assertTrue(handled)
-        self.assertIn("confirm", reply.lower())
-        a.confirm(False)
+        self.assertEqual(reply, "Closed notepad.")
+        self.assertIsNone(a.pending_description)
+
+    def test_close_folder_dispatches_folder_closer(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        original = _auto.close_folder
+        _auto.close_folder = lambda name: f"Closed folder {name}."
+        try:
+            handled, reply = AutomationManager().execute("close folder Downloads")
+        finally:
+            _auto.close_folder = original
+        self.assertTrue(handled)
+        self.assertEqual(reply, "Closed folder Downloads.")
 
     def test_reminder_command(self) -> None:
         from companion.modules.automation import AutomationManager
@@ -1555,15 +1574,18 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         started: list = []
         orig_inst = _auto._spotify_installed
         orig_start = _auto.os.startfile
+        orig_track = _auto.resolve_spotify_track_id
         _auto._spotify_installed = lambda: True
         _auto.os.startfile = lambda target: started.append(target)
+        _auto.resolve_spotify_track_id = lambda query: "abc123"
         try:
             reply = play_on_spotify("shape of you")
         finally:
             _auto._spotify_installed = orig_inst
             _auto.os.startfile = orig_start
-        self.assertTrue(started and started[0].startswith("spotify:search:"))
-        self.assertIn("Spotify", reply)
+            _auto.resolve_spotify_track_id = orig_track
+        self.assertTrue(started and started[0] == "spotify:track:abc123")
+        self.assertIn("Playing", reply)
 
     def test_open_file_manager_is_not_a_file_search(self) -> None:
         import companion.modules.automation as _auto
