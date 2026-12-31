@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import queue
 import re
+import site
 import threading
 import time
 from pathlib import Path
@@ -54,8 +56,8 @@ DTYPE              = "int16"
 # Wake-word detection
 WAKE_PHRASE        = "hey shubh"      # primary trigger phrase
 WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
-WAKE_WINDOW_SEC    = 3.0              # audio window fed to Whisper for detection
-WAKE_STRIDE_SEC    = 0.5              # how often the window slides
+WAKE_WINDOW_SEC    = 2.0              # audio window fed to Whisper for detection
+WAKE_STRIDE_SEC    = 0.35             # how often the window slides
 # NOTE: no initial prompt for wake windows. A prompt like "Hey Shubh." makes
 # Whisper output that exact text on silence or noise, which caused endless
 # false wake-ups.
@@ -74,6 +76,43 @@ SPEECH_RMS_GATE         = 0.018  # minimum normalized RMS for wake transcription
 WAKE_RING_WAIT          = 1.8    # seconds to check the wake window for a one-breath command
 
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
+
+
+def _enable_cuda_dlls() -> None:
+    """Add pip-installed NVIDIA DLL folders so Whisper can use the GPU.
+
+    CTranslate2 loads cuBLAS/cuDNN by name. The DLLs come from the optional
+    nvidia-cublas-cu12 and nvidia-cudnn-cu12 packages in the venv; adding
+    their folders to PATH before the first load makes CUDA work on Windows.
+    """
+    if os.name != "nt":
+        return
+    roots: list[str] = []
+    try:
+        roots.extend(site.getsitepackages())
+    except Exception:
+        pass
+    try:
+        roots.append(site.getusersitepackages())
+    except Exception:
+        pass
+    dirs: list[str] = []
+    for sp in roots:
+        nv = Path(sp) / "nvidia"
+        if not nv.is_dir():
+            continue
+        for sub in nv.iterdir():
+            for candidate in (sub / "bin", sub / "lib"):
+                if candidate.is_dir():
+                    dirs.append(str(candidate))
+    if not dirs:
+        return
+    for d in dirs:
+        try:
+            os.add_dll_directory(d)  # type: ignore[attr-defined]
+        except (AttributeError, OSError):
+            pass
+    os.environ["PATH"] = os.pathsep.join(dirs) + os.pathsep + os.environ.get("PATH", "")
 
 
 def _synthesise_pcm(voice, text: str) -> bytes:
@@ -258,6 +297,7 @@ class VoiceEngine:
         self._running = False
 
         self._whisper  = None
+        self._wake_whisper = None
         self._command_whisper = None
         self._piper    = None
         self._stt_ready = False
@@ -327,46 +367,51 @@ class VoiceEngine:
             from faster_whisper import WhisperModel
             import numpy as _np
 
-            model = None
-            try:
-                candidate = WhisperModel(
-                    WHISPER_MODEL_SIZE,
-                    device=WHISPER_DEVICE,
-                    compute_type=WHISPER_COMPUTE,
-                )
-                # CUDA needs cuBLAS DLLs; verify with a tiny transcription so
-                # a broken CUDA install falls back to CPU instead of failing
-                # silently on every wake-word window.
-                segments, _ = candidate.transcribe(
+            _enable_cuda_dlls()
+
+            def _load(name: str, device: str, compute: str):
+                m = WhisperModel(name, device=device, compute_type=compute)
+                # Verify with a tiny transcription so a broken CUDA install
+                # falls back to CPU instead of failing on every window.
+                segments, _ = m.transcribe(
                     _np.zeros(8000, dtype=_np.float32),
                     language="en", beam_size=1, vad_filter=False,
                 )
                 list(segments)
-                model = candidate
-                logger.info("Whisper '%s' loaded (CUDA/int8).", WHISPER_MODEL_SIZE)
-            except Exception as exc:
-                logger.warning("CUDA Whisper unavailable (%s) — using CPU.", exc)
-                model = WhisperModel(
-                    WHISPER_MODEL_SIZE, device="cpu", compute_type="int8"
-                )
-                logger.info("Whisper '%s' loaded (CPU/int8).", WHISPER_MODEL_SIZE)
+                return m
+
+            model = None
+            used_name = ""
+            # base.en is better with accents and commands. On the GPU it runs
+            # in ~0.05 s per 2 s window, so it also drives wake detection.
+            candidates = [
+                (COMMAND_MODEL, "cuda", "float16"),
+                (COMMAND_MODEL, "cpu", "int8"),
+                (WHISPER_MODEL_SIZE, "cuda", "float16"),
+                (WHISPER_MODEL_SIZE, "cpu", "int8"),
+            ]
+            for name, device, compute in candidates:
+                try:
+                    model = _load(name, device, compute)
+                    used_name = name
+                    logger.info(
+                        "Whisper '%s' loaded (%s/%s) for wake and commands.",
+                        name, device.upper(), compute,
+                    )
+                    break
+                except Exception as exc:
+                    logger.warning(
+                        "Whisper '%s' (%s/%s) failed: %s",
+                        name, device, compute, exc,
+                    )
+            if model is None:
+                raise RuntimeError("No Whisper model could be loaded.")
+
             self._whisper = model
+            self._wake_whisper = model
             self._command_whisper = model
-            # A small English model gives more reliable command transcripts.
-            # If it is not cached, download it once; wake detection stays tiny.
-            try:
-                cmd_model = WhisperModel(
-                    COMMAND_MODEL, device="cpu", compute_type="int8"
-                )
-                self._command_whisper = cmd_model
-                logger.info("Whisper '%s' loaded (CPU/int8) for commands.", COMMAND_MODEL)
-            except Exception as exc:
-                logger.warning(
-                    "Command model '%s' unavailable (%s) — using '%s'.",
-                    COMMAND_MODEL, exc, WHISPER_MODEL_SIZE,
-                )
             self._stt_ready = True
-            self._ww_ready  = True   # tiny model drives wake detection
+            self._ww_ready  = True
         except Exception as exc:
             logger.error("Failed to load Whisper: %s", exc)
             self._emit_error(f"Speech recognition failed to load: {exc}")
@@ -528,7 +573,8 @@ class VoiceEngine:
                         continue
 
                     try:
-                        segments, _ = self._whisper.transcribe(
+                        wake_model = self._wake_whisper or self._whisper
+                        segments, _ = wake_model.transcribe(
                             audio,
                             language="en",
                             beam_size=1,

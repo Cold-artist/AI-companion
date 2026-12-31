@@ -338,3 +338,15 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Automation: find installed apps via registry App Paths and Start Menu shortcuts; open folders by simple name; strip spoken tails; bare site/app names run directly; added Brave/browser/note pad aliases.
 - AI prompt: no fake "I opened it" claims.
 - 119/119 tests pass; fake-mic capture checks pass; routing checks pass. Updated TECHNICAL_DECISIONS.md (TD-024). Real-mic test still pending.
+
+---
+
+## Entry 45 — 2026-12-31 (Still not listening to my voice; lost aura; just roaming)
+
+**User Prompt (verbatim):** `bro its still on the same page not listening my voice or coomand to trigger its listening and it has also lost its aura and other stuff now its doind nothing just roaming what did u even di`
+
+**Action:**
+- Diagnosed from logs: after TD-024 the mic produced no wake hits; tiny CPU model missed the voice and was too slow.
+- Enabled GPU Whisper on Windows: installed `nvidia-cublas-cu12` + `nvidia-cudnn-cu12`, added their DLL folders to PATH at startup via `_enable_cuda_dlls()`.
+- Switched wake and command STT to `base.en` on CUDA/float16 (CPU fallback), wake window 2.0 s, stride 0.35 s, strict matcher kept.
+- Verified synthetically: all "Hey Shubh" test phrases detected at ~0.05 s; silence/noise do not wake. Restarted app; log shows base.en CUDA loaded, no false wake. Updated TECHNICAL_DECISIONS.md (TD-025).

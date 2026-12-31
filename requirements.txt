@@ -7,6 +7,10 @@ PySide6-Addons>=6.8,<7.0
 # Speech recognition: faster-whisper wraps CTranslate2-quantised Whisper models.
 # Runs on CUDA (RTX 3050) with int8 for minimal VRAM usage (~200 MB for tiny).
 faster-whisper>=1.0.0,<2.0.0
+# Optional GPU support for Whisper on Windows: NVIDIA cuBLAS + cuDNN 9 DLLs.
+# Without these the app falls back to CPU (slower).
+nvidia-cublas-cu12>=12.0
+nvidia-cudnn-cu12>=9.0
 
 # Audio I/O: sounddevice wraps PortAudio for cross-platform mic/speaker access.
 sounddevice>=0.4.0,<1.0.0
