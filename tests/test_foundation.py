@@ -1180,6 +1180,64 @@ class TestPhase11Automation(unittest.TestCase):
         self.assertEqual(reply, "Closed notepad.")
         self.assertIsNone(a.pending_description)
 
+    def test_close_app_posts_wm_close_without_terminating_processes(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+
+        class _Process:
+            pid = 101
+            info = {"name": "Spotify.exe"}
+
+            def terminate(self):
+                raise AssertionError("close_app must not terminate the process")
+
+        process = _Process()
+        windows = [(1, True, 101, 0), (2, True, 101, 1), (3, True, 202, 0),
+                   (4, False, 101, 0)]
+        close_messages: list[tuple[int, int]] = []
+        fake_psutil = SimpleNamespace(
+            process_iter=lambda _attrs: [process],
+            NoSuchProcess=type("NoSuchProcess", (Exception,), {}),
+            AccessDenied=type("AccessDenied", (Exception,), {}),
+        )
+
+        def _enum_windows(callback, param):
+            for hwnd, _visible, _pid, _owner in windows:
+                callback(hwnd, param)
+
+        fake_gui = SimpleNamespace(
+            EnumWindows=_enum_windows,
+            IsWindowVisible=lambda hwnd: next(row[1] for row in windows if row[0] == hwnd),
+            GetWindow=lambda hwnd, _command: next(row[3] for row in windows if row[0] == hwnd),
+            PostMessage=lambda hwnd, message, _wparam, _lparam: close_messages.append(
+                (hwnd, message)
+            ),
+        )
+        fake_process = SimpleNamespace(
+            GetWindowThreadProcessId=lambda hwnd: (
+                0, next(row[2] for row in windows if row[0] == hwnd)
+            ),
+        )
+        fake_win32con = SimpleNamespace(GW_OWNER=4, WM_CLOSE=16)
+
+        with patch.dict(
+            sys.modules,
+            {
+                "psutil": fake_psutil,
+                "win32con": fake_win32con,
+                "win32gui": fake_gui,
+                "win32process": fake_process,
+            },
+        ):
+            reply = _auto.close_app("spotify")
+            windows.clear()
+            with self.assertRaisesRegex(ValueError, "No visible application window"):
+                _auto.close_app("spotify")
+
+        self.assertEqual(close_messages, [(1, fake_win32con.WM_CLOSE)])
+        self.assertIn("save prompts may appear", reply)
+
     def test_close_folder_dispatches_folder_closer(self) -> None:
         import companion.modules.automation as _auto
         from companion.modules.automation import AutomationManager

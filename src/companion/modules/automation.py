@@ -528,28 +528,53 @@ def open_app(name: str) -> str:
 
 
 def close_app(name: str) -> str:
-    """Terminate processes matching a name using psutil."""
+    """Request a graceful close for visible application windows by process name."""
     key = (name or "").strip().lower()
     if not key:
         raise ValueError("No application name given.")
     try:
         import psutil
+        import win32con
+        import win32gui
+        import win32process
     except ImportError as exc:
-        raise ValueError("psutil is not available.") from exc
+        raise ValueError("Window control is not available.") from exc
 
-    terminated = 0
+    matching_pids: set[int] = set()
     for proc in psutil.process_iter(["name"]):
         try:
             pname = (proc.info.get("name") or "").lower()
             stem = pname.rsplit(".", 1)[0]
             if key in pname or key == stem:
-                proc.terminate()
-                terminated += 1
+                matching_pids.add(proc.pid)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
-    if terminated == 0:
+    if not matching_pids:
         raise ValueError(f"No running application matched '{name}'.")
-    return f"Closed {terminated} process(es) matching '{name}'."
+
+    closed_windows = 0
+
+    def _enum(hwnd, _param) -> bool:
+        nonlocal closed_windows
+        if (
+            not win32gui.IsWindowVisible(hwnd)
+            or win32gui.GetWindow(hwnd, win32con.GW_OWNER)
+        ):
+            return True
+        _, pid = win32process.GetWindowThreadProcessId(hwnd)
+        if pid in matching_pids:
+            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+            closed_windows += 1
+        return True
+
+    win32gui.EnumWindows(_enum, None)
+    if not closed_windows:
+        raise ValueError(f"No visible application window was found for '{name}'.")
+    window_label = "window" if closed_windows == 1 else "windows"
+    return (
+        f"Asked {name} to close ({closed_windows} {window_label}); "
+        "save prompts may appear."
+    )
 
 
 def close_folder(path: str | Path) -> str:
