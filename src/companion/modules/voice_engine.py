@@ -135,17 +135,18 @@ def _synthesise_pcm(voice, text: str) -> bytes:
 # Fuzzy phrase matcher
 # ---------------------------------------------------------------------------
 
-# Words Whisper commonly produces for "shubh" (and close sounds).
+# Words Whisper commonly produces for "shubh" only. Loose sound-alikes
+# like "sup", "ssup", "shup" are NOT wake words: "hey sup" is normal
+# speech and must never wake the companion.
 _WAKE_WORDS = {
     "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
-    "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha",
-    "sup", "shup", "ssup", "shuv", "shoobh",
+    "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha", "shoobh",
 }
 # Only clear call words count before the name. Small words like "a" or "ok"
 # are left out so normal speech cannot trigger the assistant.
-_HEY_TOKENS = {"hey", "hay", "hi", "hello", "eh", "yo", "pay"}
+_HEY_TOKENS = {"hey", "hay", "hi", "hello"}
 _WAKE_ROOTS = ("shub", "subh", "shoob")
-_WAKE_SKELETONS = {"shb", "shbh", "shv", "sb"}
+_WAKE_SKELETONS = {"shb", "shbh", "shv"}
 
 
 def _wake_token(word: str, require_hey: bool = False) -> bool:

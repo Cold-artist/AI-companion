@@ -39,6 +39,7 @@ import subprocess
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Callable
@@ -167,7 +168,108 @@ _SITE_MAP: dict[str, str] = {
     "internshala": "https://internshala.com",
 }
 
+# Friendly spoken names for website hosts (no URLs spoken back to the user).
+_SITE_NAMES: dict[str, str] = {
+    "youtube.com": "YouTube",
+    "youtu.be": "YouTube",
+    "music.youtube.com": "YouTube Music",
+    "google.com": "Google",
+    "mail.google.com": "Gmail",
+    "maps.google.com": "Google Maps",
+    "drive.google.com": "Google Drive",
+    "meet.google.com": "Google Meet",
+    "github.com": "GitHub",
+    "linkedin.com": "LinkedIn",
+    "instagram.com": "Instagram",
+    "twitter.com": "Twitter",
+    "x.com": "X",
+    "facebook.com": "Facebook",
+    "web.whatsapp.com": "WhatsApp Web",
+    "whatsapp.com": "WhatsApp",
+    "chatgpt.com": "ChatGPT",
+    "openai.com": "ChatGPT",
+    "netflix.com": "Netflix",
+    "amazon.in": "Amazon",
+    "amazon.com": "Amazon",
+    "flipkart.com": "Flipkart",
+    "reddit.com": "Reddit",
+    "open.spotify.com": "Spotify",
+    "spotify.com": "Spotify",
+    "notion.so": "Notion",
+    "stackoverflow.com": "Stack Overflow",
+    "pinterest.com": "Pinterest",
+    "snapchat.com": "Snapchat",
+    "web.telegram.org": "Telegram",
+    "telegram.org": "Telegram",
+    "naukri.com": "Naukri",
+    "indeed.com": "Indeed",
+    "internshala.com": "Internshala",
+    "bing.com": "Bing",
+    "wikipedia.org": "Wikipedia",
+    "twitch.tv": "Twitch",
+    "primevideo.com": "Prime Video",
+    "hotstar.com": "Hotstar",
+    "disneyplus.com": "Disney Plus",
+    "crunchyroll.com": "Crunchyroll",
+    "canva.com": "Canva",
+    "figma.com": "Figma",
+    "discord.com": "Discord",
+    "zoom.us": "Zoom",
+}
+
+
+def friendly_site_name(url: str) -> str:
+    """Return a short spoken name for *url* (e.g. YouTube), never the URL."""
+    raw = (url or "").strip()
+    try:
+        parsed = urllib.parse.urlparse(raw if "://" in raw else "https://" + raw)
+        host = (parsed.hostname or "").lower()
+    except Exception:
+        host = ""
+    if not host:
+        return "website"
+    if host.startswith("www."):
+        host = host[4:]
+    if host in _SITE_NAMES:
+        return _SITE_NAMES[host]
+    parent = host.split(".", 1)[1] if host.count(".") >= 2 else host
+    if parent in _SITE_NAMES:
+        return _SITE_NAMES[parent]
+    label = parent.split(".", 1)[0]
+    return label.replace("-", " ").title() if label else "website"
+
 # Friendly folder names → user folders ("open downloads")
+# Spoken tails that are not part of an app or folder name:
+# "open spotify app in my laptop" -> "spotify"
+_SPOKEN_TAIL_PATTERNS = (
+    r"\s+(?:in|on|from|at|inside|using)\s+(?:the\s+)?(?:my\s+)?"
+    r"(?:laptop|pc|computer|desktop|system|windows|file\s+explorer|explorer|"
+    r"browser|chrome|brave|edge|firefox|google)\b.*$",
+    r"\s+(?:app|application|program|website|webpage|web\s+page|site|link|icon)\b.*$",
+)
+
+
+def _strip_spoken_target(text: str) -> str:
+    """Clean a spoken app/folder target (drop \"app in my laptop\" tails)."""
+    s = (text or "").strip().strip(" .,!?")
+    if not s:
+        return ""
+    s = re.sub(r"^(?:the|my|a|an)\s+", "", s, flags=re.IGNORECASE)
+    changed = True
+    while changed and s:
+        changed = False
+        for pattern in _SPOKEN_TAIL_PATTERNS:
+            new = re.sub(pattern, "", s, flags=re.IGNORECASE).strip()
+            if new != s:
+                s = new
+                changed = True
+        new = re.sub(r"^(?:the|my|a|an)\s+", "", s, flags=re.IGNORECASE)
+        if new != s:
+            s = new
+            changed = True
+    return s.strip(" .,!?") or (text or "").strip()
+
+
 _FOLDER_MAP: dict[str, str] = {
     "downloads": "~/Downloads",
     "documents": "~/Documents",
@@ -261,7 +363,12 @@ def _user_home() -> Path:
 
 def default_search_roots() -> list[Path]:
     home = _user_home()
-    candidates = [home / "Desktop", home / "Documents", home / "Downloads", home / "Pictures"]
+    onedrive = home / "OneDrive"
+    candidates = [
+        home / "Desktop", home / "Documents", home / "Downloads", home / "Pictures",
+        onedrive / "Desktop", onedrive / "Documents", onedrive / "Downloads",
+        onedrive / "Pictures",
+    ]
     return [p for p in candidates if p.is_dir()]
 
 
@@ -379,8 +486,7 @@ def open_app(name: str) -> str:
     if not key:
         raise ValueError("No application name given.")
     # Clean common spoken forms: "the notepad app"
-    key = re.sub(r"^(?:the\s+)", "", key)
-    key = re.sub(r"\s+(?:app|application|program)$", "", key).strip()
+    key = _strip_spoken_target(key) or key
     candidates = _APP_MAP.get(key, [key])
 
     for cmd in candidates:
@@ -486,13 +592,13 @@ def search_files(
 def open_folder(path: str | Path) -> str:
     p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
     if not p.exists() or not p.is_dir():
-        resolved = _resolve_folder_by_name(str(path))
+        resolved = _resolve_folder_by_name(_strip_spoken_target(str(path)))
         if resolved is not None:
             p = resolved.resolve()
     if not p.exists() or not p.is_dir():
         raise ValueError(f"Folder not found: {p}")
     os.startfile(str(p))  # type: ignore[attr-defined]
-    return f"Opened folder {p}."
+    return f"Opened folder {p.name}."
 
 
 def create_folder(path: str | Path) -> str:
@@ -508,17 +614,21 @@ def create_folder(path: str | Path) -> str:
 def open_project(path: str | Path) -> str:
     p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
     if not p.exists() or not p.is_dir():
+        resolved = _resolve_folder_by_name(_strip_spoken_target(str(path)))
+        if resolved is not None:
+            p = resolved.resolve()
+    if not p.exists() or not p.is_dir():
         raise ValueError(f"Project folder not found: {p}")
     # Prefer VS Code if available
     for candidate in ("code.cmd", "code"):
         if shutil.which(candidate):
             try:
                 subprocess.Popen([candidate, str(p)], close_fds=True)
-                return f"Opened project {p} in VS Code."
+                return f"Opened project {p.name} in VS Code."
             except OSError:
                 pass
     os.startfile(str(p))  # type: ignore[attr-defined]
-    return f"Opened project folder {p}."
+    return f"Opened project folder {p.name}."
 
 
 def open_url(url: str) -> str:
@@ -534,7 +644,109 @@ def open_url(url: str) -> str:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"Invalid URL: {url}")
     webbrowser.open(u)
-    return f"Opened {u} in the browser."
+    return f"Opened {friendly_site_name(u)}."
+
+
+# ---------------------------------------------------------------------------
+# Music / video playback helpers
+# ---------------------------------------------------------------------------
+
+_UA_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+# Queries that do not name a song ("play this music", "play songs").
+_GENERIC_PLAY_QUERIES = {
+    "", "music", "song", "songs", "my music", "some music", "this music",
+    "this song", "that music", "that song", "something", "anything", "it",
+}
+
+
+def _is_generic_play_query(query: str) -> bool:
+    q = re.sub(r"[^a-z ]", "", (query or "").lower()).strip()
+    q = re.sub(r"\s+", " ", q)
+    return q in _GENERIC_PLAY_QUERIES
+
+
+def resolve_youtube_video(query: str) -> str | None:
+    """Return the watch URL of the first YouTube result for *query*.
+
+    Returns None when offline or when the lookup fails, so callers can fall
+    back to the YouTube search results page.
+    """
+    try:
+        url = (
+            "https://www.youtube.com/results?search_query="
+            + urllib.parse.quote_plus(query)
+        )
+        req = urllib.request.Request(url, headers=_UA_HEADERS)
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            html = resp.read(2_000_000).decode("utf-8", "ignore")
+        m = re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
+        if m:
+            return f"https://www.youtube.com/watch?v={m.group(1)}&autoplay=1"
+        logger.info("YouTube lookup returned no video for %r", query)
+    except Exception as exc:
+        logger.info("YouTube lookup failed for %r: %s", query, exc)
+    return None
+
+
+def play_youtube(query: str) -> str:
+    """Play the first YouTube video for *query* (fallback: search page)."""
+    q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
+    q = re.sub(
+        r"\s+(?:song|songs|music|video|videos)$", "", q, flags=re.IGNORECASE
+    ).strip() or q
+    if not q:
+        webbrowser.open("https://music.youtube.com")
+        return "Opened YouTube Music."
+    video = resolve_youtube_video(q)
+    if video:
+        webbrowser.open(video)
+        return f"Playing {q} on YouTube."
+    webbrowser.open(
+        "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(q)
+    )
+    return f"Opened YouTube for {q}."
+
+
+def _spotify_installed() -> bool:
+    """Return True when the Spotify desktop app is installed."""
+    if shutil.which("spotify.exe") or shutil.which("spotify"):
+        return True
+    local = os.environ.get("LOCALAPPDATA")
+    if local and (Path(local) / "Microsoft" / "WindowsApps" / "Spotify.exe").exists():
+        return True
+    return _find_start_menu_shortcut("spotify") is not None
+
+
+def play_on_spotify(query: str | None = None) -> str:
+    """Open Spotify and search for *query* (opens the app when installed)."""
+    q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
+    if _is_generic_play_query(q):
+        if _spotify_installed():
+            try:
+                os.startfile("spotify:")  # type: ignore[attr-defined]
+                return "Opened Spotify."
+            except OSError:
+                pass
+        webbrowser.open("https://open.spotify.com")
+        return "Opened Spotify."
+    if _spotify_installed():
+        uri = "spotify:search:" + urllib.parse.quote(q)
+        try:
+            os.startfile(uri)  # type: ignore[attr-defined]
+            return f"Opened Spotify and searched for {q}."
+        except OSError:
+            pass
+    webbrowser.open(
+        "https://open.spotify.com/search/" + urllib.parse.quote_plus(q)
+    )
+    return f"Opened Spotify and searched for {q}."
 
 
 def press_media_key(key: str) -> str:
@@ -838,6 +1050,23 @@ class AutomationManager:
             if re.match(r"^(?:what(?:'s| is) (?:today's |the )?date|what day is it|tell me the date)\??$", raw, re.IGNORECASE):
                 return True, time.strftime("Today is %A, %d %B %Y.")
 
+            # Compound request: "open spotify and play <song>",
+            # "open YouTube and play <song>".
+            m = re.match(
+                r"^(?:open|launch|start)\s+(.+?)\s*,?\s*(?:and\s+then|and|then)\s+"
+                r"(?:play|put\s+on|start|listen\s+to)\s+(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                first_target = m.group(1).strip()
+                play_query = m.group(2).strip()
+                if first_target and play_query:
+                    if "spotify" in first_target.lower():
+                        return True, play_on_spotify(play_query)
+                    _, first_reply = self.execute("open " + first_target)
+                    second_reply = play_youtube(play_query)
+                    return True, (first_reply + " " + second_reply).strip()
+
             # Volume / media keys (handle before generic "play X")
             if re.match(r"^(?:volume up|increase (?:the )?volume|turn (?:the )?volume up|louder|turn it up)\??$", raw, re.IGNORECASE):
                 return True, self._reply(("media", "volume_up"))
@@ -888,20 +1117,20 @@ class AutomationManager:
                 return True, self._reply(("open_url", url))
             m = re.match(r"^(?:play|watch)\s+(.+?)\s+(?:on|in)\s+youtube$", raw, re.IGNORECASE)
             if m:
-                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(m.group(1))
-                return True, self._reply(("open_url", url))
-            m = re.match(r"^(?:play|watch)\s+(.+?)\s+(?:on|in)\s+spotify$", raw, re.IGNORECASE)
+                return True, play_youtube(m.group(1))
+            m = re.match(
+                r"^(?:play|put\s+on|listen\s+to)\s+(.+?)\s+(?:on|in|with)\s+spotify$",
+                raw, re.IGNORECASE,
+            )
             if m:
-                url = "https://open.spotify.com/search/" + urllib.parse.quote_plus(m.group(1))
-                return True, self._reply(("open_url", url))
+                return True, play_on_spotify(m.group(1))
             if re.match(r"^(?:play|play some|start)\s+(?:music|songs?|my music)\??$", raw, re.IGNORECASE):
                 return True, self._reply(("open_url", "https://music.youtube.com"))
-            m = re.match(r"^play\s+(.+)$", raw, re.IGNORECASE)
+            m = re.match(r"^(?:play|put\s+on|listen\s+to)\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 query = re.sub(r"\s+(?:song|songs|music|video|videos)$", "", m.group(1),
                                flags=re.IGNORECASE).strip() or m.group(1)
-                url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(query)
-                return True, self._reply(("open_url", url))
+                return True, play_youtube(query)
             m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(m.group(1))
@@ -940,15 +1169,15 @@ class AutomationManager:
                 return True, self._reply(("open_file", m.group(1)))
 
             # Open folder / project / url / app
-            m = re.match(r"^open\s+(?:the\s+)?(?:folder|directory)\s+(.+)$", raw, re.IGNORECASE)
+            m = re.match(r"^open\s+(?:the\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?(.+)$", raw, re.IGNORECASE)
             if m:
-                return True, self._reply(("open_folder", m.group(1)))
+                return True, self._reply(("open_folder", _strip_spoken_target(m.group(1))))
             m = re.match(r"^open\s+(?:the\s+)?(?:my\s+)?(.+?)\s+(?:folder|directory)$", raw, re.IGNORECASE)
             if m:
-                return True, self._reply(("open_folder", m.group(1)))
+                return True, self._reply(("open_folder", _strip_spoken_target(m.group(1))))
             m = re.match(r"^open\s+(?:the\s+)?project\s+(.+)$", raw, re.IGNORECASE)
             if m:
-                return True, self._reply(("open_project", m.group(1)))
+                return True, self._reply(("open_project", _strip_spoken_target(m.group(1))))
             m = re.match(r"^open\s+(?:url\s+)?(https?://\S+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("open_url", m.group(1)))
@@ -963,17 +1192,20 @@ class AutomationManager:
             )
             if m:
                 target = m.group(1).strip()
-                # Drop spoken tails: "youtube in chrome", "youtube website"
-                target = re.sub(
-                    r"\s+(?:in|on|with|using)\s+(?:the\s+)?"
-                    r"(?:browser|chrome|brave|edge|firefox|google)\b.*$",
-                    "", target, flags=re.IGNORECASE,
-                )
-                target = re.sub(
-                    r"\s+(?:website|webpage|web\s+page|site|app|application)$",
-                    "", target, flags=re.IGNORECASE,
-                )
-                target = target.strip()
+                # Drop spoken tails: "spotify app in my laptop", "youtube website"
+                target = _strip_spoken_target(target)
+                if not target:
+                    return False, ""
+                # Direct path on this PC (a folder or a file)
+                expanded = os.path.expandvars(os.path.expanduser(target))
+                if os.path.exists(expanded):
+                    try:
+                        if os.path.isdir(expanded):
+                            return True, self._reply(("open_folder", expanded))
+                        os.startfile(expanded)  # type: ignore[attr-defined]
+                        return True, f"Opened {Path(expanded).name}."
+                    except OSError:
+                        pass
                 key = target.lower()
                 if key in _APP_MAP:
                     # Installed desktop app first, website as fallback
@@ -1067,13 +1299,22 @@ class AutomationManager:
                     key = str(arg).strip().lower()
                     if key in _SITE_MAP:
                         return open_url(_SITE_MAP[key])
+                    # A folder name (e.g. "open AI companion")
+                    folder = _resolve_folder_by_name(_strip_spoken_target(str(arg)))
+                    if folder is not None:
+                        return open_folder(folder)
+                    # A file name in Desktop / Documents / Downloads / Pictures
+                    results = search_files(str(arg), roots=self._roots, max_results=1)
+                    if results:
+                        os.startfile(results[0])  # type: ignore[attr-defined]
+                        return f"Opened {Path(results[0]).name}."
                     raise
             if name == "open_file":
                 results = search_files(arg, roots=self._roots, max_results=1)
                 if not results:
                     return f"No file found matching '{arg}'."
                 os.startfile(results[0])  # type: ignore[attr-defined]
-                return f"Opened {results[0]}."
+                return f"Opened {Path(results[0]).name}."
             if name == "media":
                 return press_media_key(arg)
             if name == "hotkey":

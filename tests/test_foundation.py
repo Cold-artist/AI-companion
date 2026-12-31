@@ -345,10 +345,13 @@ class TestPhase6VoiceEngine(unittest.TestCase):
             "Hey, Shubler time is it.",
             "Hey Shub! open youtube",
             "Hey Subh open notepad",
-            "Hey, Sup!",
-            "Payshub, open NotePad.",
         ):
             self.assertTrue(
+                _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
+            )
+        # Loose greetings must not trigger the wake word.
+        for transcript in ("Hey, Sup!", "Hey ssup", "Payshub, open NotePad."):
+            self.assertFalse(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
             )
         self.assertFalse(_phrase_detected("Shut up and listen", WAKE_PHRASE, WAKE_PHRASE_ALT))
@@ -1370,10 +1373,16 @@ class TestPhase13StabilityOptimisation(unittest.TestCase):
 class TestVoiceAndAutomationPolish(unittest.TestCase):
     """Regression tests for wake follow-up, repeat cleanup, apps, music, screen."""
 
-    def test_ssup_wake_variant(self) -> None:
+    def test_wake_is_strict_hey_shubh(self) -> None:
         from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
-        self.assertTrue(_phrase_detected("Hey ssup open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        self.assertFalse(_phrase_detected("hey stop", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertTrue(_phrase_detected("Hey shubh open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertTrue(_phrase_detected("hey shub", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        # Loose greetings must never wake the companion.
+        for phrase in ("hey sup", "Hey ssup open notepad", "hey sup what's up",
+                       "hey stop", "hey, what's up"):
+            self.assertFalse(
+                _phrase_detected(phrase, WAKE_PHRASE, WAKE_PHRASE_ALT), phrase
+            )
 
     def test_repeat_cleanup(self) -> None:
         from companion.modules.voice_engine import _dedupe_repeats, _filler_only, _looks_like_command
@@ -1408,7 +1417,11 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         from companion.modules.automation import AutomationManager
         opened: list = []
         orig = _auto.webbrowser.open
+        orig_res = _auto.resolve_youtube_video
+        orig_inst = _auto._spotify_installed
         _auto.webbrowser.open = lambda u: opened.append(u) or True
+        _auto.resolve_youtube_video = lambda q: None
+        _auto._spotify_installed = lambda: False
         try:
             a = AutomationManager()
             a.execute("play music")
@@ -1416,9 +1429,104 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
             a.execute("play arijit singh songs")
         finally:
             _auto.webbrowser.open = orig
+            _auto.resolve_youtube_video = orig_res
+            _auto._spotify_installed = orig_inst
         self.assertEqual(opened[0], "https://music.youtube.com")
         self.assertEqual(opened[1], "https://open.spotify.com/search/shape+of+you")
         self.assertIn("youtube.com/results?search_query=arijit+singh", opened[2])
+
+    def test_play_youtube_opens_first_video(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig_open = _auto.webbrowser.open
+        orig_res = _auto.resolve_youtube_video
+        _auto.webbrowser.open = lambda u: opened.append(u) or True
+        _auto.resolve_youtube_video = (
+            lambda q: "https://www.youtube.com/watch?v=JGwWNGJdvx8&autoplay=1"
+        )
+        try:
+            handled, reply = AutomationManager().execute("play shape of you")
+        finally:
+            _auto.webbrowser.open = orig_open
+            _auto.resolve_youtube_video = orig_res
+        self.assertTrue(handled)
+        self.assertEqual(opened[0], "https://www.youtube.com/watch?v=JGwWNGJdvx8&autoplay=1")
+        self.assertIn("Playing", reply)
+
+    def test_spoken_replies_never_read_urls(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager, open_url
+        orig_open = _auto.webbrowser.open
+        _auto.webbrowser.open = lambda u: True
+        try:
+            self.assertEqual(open_url("https://www.youtube.com/results?search_query=x"),
+                             "Opened YouTube.")
+            self.assertEqual(open_url("https://open.spotify.com/search/x"),
+                             "Opened Spotify.")
+            self.assertEqual(open_url("https://example.com/page"), "Opened Example.")
+            handled, reply = AutomationManager().execute("open youtube")
+        finally:
+            _auto.webbrowser.open = orig_open
+        self.assertTrue(handled)
+        self.assertEqual(reply, "Opened YouTube.")
+        self.assertNotIn("http", reply)
+
+    def test_open_app_with_spoken_tails(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.open_app
+        _auto.open_app = lambda name: opened.append(name) or f"Opened {name}."
+        try:
+            a = AutomationManager()
+            a.execute("Open Spotify app in my laptop.")
+        finally:
+            _auto.open_app = orig
+        self.assertEqual([o.lower() for o in opened], ["spotify"])
+
+    def test_open_spotify_and_play_compound(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        calls: list = []
+        orig_spot = _auto.play_on_spotify
+        orig_open = _auto.open_app
+        orig_yt = _auto.play_youtube
+        orig_wb = _auto.webbrowser.open
+        _auto.play_on_spotify = lambda q=None: calls.append(("spotify", q)) or f"Opened Spotify and searched for {q}."
+        _auto.open_app = lambda name: calls.append(("open", name)) or f"Opened {name}."
+        _auto.play_youtube = lambda q: calls.append(("youtube", q)) or f"Playing {q} on YouTube."
+        _auto.webbrowser.open = lambda u: calls.append(("web", u)) or True
+        try:
+            a = AutomationManager()
+            handled, reply = a.execute("open spotify and play shape of you")
+            self.assertTrue(handled)
+            self.assertEqual(calls[0], ("spotify", "shape of you"))
+            handled2, reply2 = a.execute("open youtube and play shape of you")
+            self.assertTrue(handled2)
+            self.assertEqual(calls[1], ("web", "https://www.youtube.com"))
+            self.assertEqual(calls[2], ("youtube", "shape of you"))
+        finally:
+            _auto.play_on_spotify = orig_spot
+            _auto.open_app = orig_open
+            _auto.play_youtube = orig_yt
+            _auto.webbrowser.open = orig_wb
+
+    def test_spotify_app_path_used_when_installed(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import play_on_spotify
+        started: list = []
+        orig_inst = _auto._spotify_installed
+        orig_start = _auto.os.startfile
+        _auto._spotify_installed = lambda: True
+        _auto.os.startfile = lambda target: started.append(target)
+        try:
+            reply = play_on_spotify("shape of you")
+        finally:
+            _auto._spotify_installed = orig_inst
+            _auto.os.startfile = orig_start
+        self.assertTrue(started and started[0].startswith("spotify:search:"))
+        self.assertIn("Spotify", reply)
 
     def test_open_file_manager_is_not_a_file_search(self) -> None:
         import companion.modules.automation as _auto

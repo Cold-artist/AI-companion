@@ -375,3 +375,16 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Added "ssup"/"shuv"/"shoobh" wake variants, repeat cleanup, filler/noise rejection for the wake window, and 5 s follow-up listening after each spoken reply (no wake word needed).
 - AI prompt now gives full 2–4 sentence answers and never ends with "want to know more?".
 - 126/126 tests pass. Restarted app; log shows follow-up listening captured a real question without the wake word. Updated docs (TD-027).
+
+---
+
+## Entry 48 — 2026-12-31 (No URL speech, any app/folder, open Spotify + play, strict wake)
+
+**User Prompt (verbatim):** `still it has lot of problems like when its opening youtuve or anyting in browser it just need to say opened youtuve its speaking full url thats not good it needs to be for all 1 ( if i say open something it cant open my apps or folder in laptop ) 2 ( if i say open spotify and play this music it cant do that it should do it and play whatever i say ) 3 . its triggering when i say heyy sup and whatever remove all the trigerring one words till now and update to`
+
+**Action:**
+- Browser replies now use friendly names ("Opened YouTube.", "Opened Spotify.") and never speak URLs.
+- Open targets drop spoken tails ("app in my laptop", "on my PC", "website", "in file explorer"); direct paths, user folders (incl. OneDrive), folder-name lookups, and file search all work from "open X". Replies use names, not full paths.
+- "open spotify and play <song>" opens Spotify with the song searched; "open youtube and play <song>" / "play <song>" opens the first YouTube video with autoplay.
+- Wake is strict "hey shubh" again: removed sup/ssup/shup/shuv/eh/yo/pay triggers; "hey sup" no longer wakes.
+- 131/131 tests pass. Updated docs (TD-028).
