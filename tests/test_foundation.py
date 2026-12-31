@@ -342,9 +342,9 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
         for transcript in (
             "Hey, shove! Open up my YouTube.",
-            "a shove open up my YouTube.",
             "Hey, Shubler time is it.",
             "Hey Shub! open youtube",
+            "Hey Subh open notepad",
         ):
             self.assertTrue(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
@@ -354,6 +354,18 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         # Alexa-style: the name alone must not trigger listening.
         self.assertFalse(_phrase_detected("Shubh open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
         self.assertFalse(_phrase_detected("ask shubh about it", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        # Whisper hallucinations and normal sentences must never wake the app.
+        for transcript in (
+            "Hey, Chuck.",
+            "Hey should we go",
+            "They should open it",
+            "Here you go.",
+            "Do those both.",
+            "What would it be?",
+        ):
+            self.assertFalse(
+                _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
+            )
 
     def test_strip_wake_phrase(self) -> None:
         from companion.modules.voice_engine import strip_wake_phrase, _strip_hey_prefix
@@ -956,6 +968,35 @@ class TestPhase11Automation(unittest.TestCase):
         handled, reply = a.execute("explain Python loops")
         self.assertFalse(handled)
         self.assertEqual(reply, "")
+
+    def test_bare_site_name_opens_site(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        opened: list = []
+        orig = _auto.webbrowser.open
+        _auto.webbrowser.open = lambda u: opened.append(u) or True
+        try:
+            handled, reply = AutomationManager().execute("youtube")
+        finally:
+            _auto.webbrowser.open = orig
+        self.assertTrue(handled)
+        self.assertIn("Opened", reply)
+        self.assertEqual(opened, ["https://www.youtube.com"])
+
+    def test_open_named_folder_command(self) -> None:
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+        calls: list = []
+        orig = _auto.open_folder
+        _auto.open_folder = lambda p: calls.append(p) or f"Opened folder {p}."
+        try:
+            a = AutomationManager()
+            handled, reply = a.execute("open downloads folder")
+        finally:
+            _auto.open_folder = orig
+        self.assertTrue(handled)
+        self.assertIn("Opened", reply)
+        self.assertEqual(calls, ["downloads"])
 
     def test_open_up_my_youtube_opens_site(self) -> None:
         import companion.modules.automation as _auto

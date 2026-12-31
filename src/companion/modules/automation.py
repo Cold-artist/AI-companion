@@ -67,6 +67,11 @@ CONFIRM_ACTIONS = {
 # Friendly app names → Windows commands / executables
 _APP_MAP: dict[str, list[str]] = {
     "notepad": ["notepad.exe"],
+    "note pad": ["notepad.exe"],
+    "brave": ["brave.exe"],
+    "brave browser": ["brave.exe"],
+    "browser": ["brave.exe", "chrome.exe", "msedge.exe"],
+    "file manager": ["explorer.exe"],
     "calculator": ["calc.exe"],
     "calc": ["calc.exe"],
     "paint": ["mspaint.exe"],
@@ -235,11 +240,122 @@ def default_search_roots() -> list[Path]:
     return [p for p in candidates if p.is_dir()]
 
 
+def _app_path_from_registry(name: str) -> str | None:
+    """Find an installed app executable through the Windows App Paths keys."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    exe = name if name.lower().endswith(".exe") else name + ".exe"
+    subkeys = (
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths",
+    )
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for sub in subkeys:
+            try:
+                with winreg.OpenKey(root, sub + "\\" + exe) as key:
+                    value, _ = winreg.QueryValueEx(key, None)
+                    if value:
+                        cleaned = os.path.expandvars(str(value)).strip('"')
+                        if Path(cleaned).exists():
+                            return cleaned
+            except OSError:
+                continue
+    return None
+
+
+def _find_start_menu_shortcut(name: str) -> str | None:
+    """Find an installed app through Start Menu shortcuts (e.g. Brave, Word)."""
+    key = (name or "").strip().lower()
+    if not key:
+        return None
+    roots: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    programdata = os.environ.get("PROGRAMDATA")
+    if appdata:
+        roots.append(Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+    if programdata:
+        roots.append(Path(programdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+    skip_words = ("uninstall", "readme", "help", "website", "documentation", "release notes")
+    best: tuple[int, str] | None = None
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for dirpath, _dirs, files in os.walk(root):
+            for fname in files:
+                low = fname.lower()
+                if not low.endswith((".lnk", ".url")):
+                    continue
+                stem = Path(fname).stem.lower()
+                if any(w in stem for w in skip_words):
+                    continue
+                if stem == key:
+                    rank = 0
+                elif stem.startswith(key + " "):
+                    rank = 1
+                elif key in stem.split():
+                    rank = 2
+                else:
+                    continue
+                path = str(Path(dirpath) / fname)
+                if best is None or rank < best[0]:
+                    best = (rank, path)
+        if best is not None and best[0] == 0:
+            break
+    return best[1] if best is not None else None
+
+
+def _resolve_folder_by_name(name: str) -> Path | None:
+    """Find a user folder by friendly name or simple folder name."""
+    raw = (name or "").strip()
+    if not raw:
+        return None
+    key = re.sub(r"^(?:the\s+|my\s+)", "", raw.lower())
+    key = re.sub(r"\s+(?:folder|directory)$", "", key).strip()
+    if not key:
+        return None
+    if key in _FOLDER_MAP:
+        p = Path(os.path.expanduser(_FOLDER_MAP[key]))
+        if p.is_dir():
+            return p
+    home = Path.home()
+    # Direct child of the user folder first (fast)
+    try:
+        for child in home.iterdir():
+            if child.is_dir() and child.name.lower() == key:
+                return child
+    except OSError:
+        pass
+    # Shallow search in the usual user folders
+    roots = default_search_roots()
+    for root in roots:
+        base_depth = len(root.parts)
+        for dirpath, dirnames, _files in os.walk(root):
+            try:
+                depth = len(Path(dirpath).parts) - base_depth
+            except Exception:
+                depth = 0
+            dirnames[:] = [
+                d for d in dirnames
+                if not d.startswith((".", "$", "node_modules", "__pycache__"))
+            ]
+            for d in dirnames:
+                if d.lower() == key:
+                    return Path(dirpath) / d
+            if depth >= 2:
+                dirnames[:] = []
+    return None
+
+
 def open_app(name: str) -> str:
     """Launch an application by friendly name, executable name, or path."""
     key = (name or "").strip().lower()
     if not key:
         raise ValueError("No application name given.")
+    # Clean common spoken forms: "the notepad app"
+    key = re.sub(r"^(?:the\s+)", "", key)
+    key = re.sub(r"\s+(?:app|application|program)$", "", key).strip()
     candidates = _APP_MAP.get(key, [key])
 
     for cmd in candidates:
@@ -262,6 +378,19 @@ def open_app(name: str) -> str:
         if found:
             subprocess.Popen([found], close_fds=True)
             return f"Opened {name}."
+
+    # Not in the short list: look up installed apps by name.
+    reg_path = _app_path_from_registry(key)
+    if reg_path:
+        subprocess.Popen([reg_path], close_fds=True)
+        return f"Opened {name}."
+    shortcut = _find_start_menu_shortcut(key)
+    if shortcut:
+        try:
+            os.startfile(shortcut)  # type: ignore[attr-defined]
+            return f"Opened {name}."
+        except OSError:
+            pass
     raise ValueError(
         f"Could not find or open '{name}'. Try the full path or a supported app name."
     )
@@ -331,6 +460,10 @@ def search_files(
 
 def open_folder(path: str | Path) -> str:
     p = Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+    if not p.exists() or not p.is_dir():
+        resolved = _resolve_folder_by_name(str(path))
+        if resolved is not None:
+            p = resolved.resolve()
     if not p.exists() or not p.is_dir():
         raise ValueError(f"Folder not found: {p}")
     os.startfile(str(p))  # type: ignore[attr-defined]
@@ -761,6 +894,9 @@ class AutomationManager:
             m = re.match(r"^open\s+(?:the\s+)?(?:folder|directory)\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("open_folder", m.group(1)))
+            m = re.match(r"^open\s+(?:the\s+)?(?:my\s+)?(.+?)\s+(?:folder|directory)$", raw, re.IGNORECASE)
+            if m:
+                return True, self._reply(("open_folder", m.group(1)))
             m = re.match(r"^open\s+(?:the\s+)?project\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("open_project", m.group(1)))
@@ -778,6 +914,17 @@ class AutomationManager:
             )
             if m:
                 target = m.group(1).strip()
+                # Drop spoken tails: "youtube in chrome", "youtube website"
+                target = re.sub(
+                    r"\s+(?:in|on|with|using)\s+(?:the\s+)?"
+                    r"(?:browser|chrome|brave|edge|firefox|google)\b.*$",
+                    "", target, flags=re.IGNORECASE,
+                )
+                target = re.sub(
+                    r"\s+(?:website|webpage|web\s+page|site|app|application)$",
+                    "", target, flags=re.IGNORECASE,
+                )
+                target = target.strip()
                 key = target.lower()
                 if key in _SITE_MAP:
                     return True, self._reply(("open_url", _SITE_MAP[key]))
@@ -813,6 +960,14 @@ class AutomationManager:
             m = re.match(r"^(?:delete|remove)\s+(?:the\s+)?file\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 return True, self._reply(("delete_file", m.group(1)))
+
+            # A bare site, folder, or app name: "youtube", "notepad"
+            if low in _SITE_MAP:
+                return True, self._reply(("open_url", _SITE_MAP[low]))
+            if low in _FOLDER_MAP:
+                return True, self._reply(("open_folder", _FOLDER_MAP[low]))
+            if low in _APP_MAP:
+                return True, self._reply(("open_app", low))
 
             # Reminder
             m = re.match(r"^remind\s+me(?:\s+in\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?))\s+to\s+(.+)$", raw, re.IGNORECASE)

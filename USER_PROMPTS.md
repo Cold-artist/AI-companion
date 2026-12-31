@@ -325,3 +325,16 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Chat panel: typed messages no longer show the listening state/aura.
 - Automation: strip "Hey," / "Let's" prefixes; YouTube aliases; "open up a YouTube".
 - Restarted app (one instance), 117/117 tests pass, fake wake-loop check passed. Updated TECHNICAL_DECISIONS.md (TD-023).
+
+---
+
+## Entry 44 — 2026-12-31 (Still not useful: random listening/speaking, voice not recognized, nothing opens)
+
+**User Prompt (verbatim):** `cmmon man its still not usefull and randomly starting its speaking and again and again ita listening is targeteed even when i dont speak and the main problem it still dont recognize the voice when i said that also 1 ( its not opening any apps or folder or anything just saying tell me the path ) 2  . ( its not able to browser anything or do something useful its like an bug roaming over my screen and doingg nothing its not so smart its so idiot and not capable of doing something`
+
+**Action:**
+- Wake word: removed the "Hey Shubh." prompt that made Whisper hallucinate the wake phrase on any noise; strict hey + shubh-like matching; removed fuzzy edit-distance fallback; strict STT thresholds.
+- Capture: wake window is reused for one-breath commands; if it has only the wake phrase, wait for a fresh sentence; silence is never transcribed; longer cooldown after speech.
+- Automation: find installed apps via registry App Paths and Start Menu shortcuts; open folders by simple name; strip spoken tails; bare site/app names run directly; added Brave/browser/note pad aliases.
+- AI prompt: no fake "I opened it" claims.
+- 119/119 tests pass; fake-mic capture checks pass; routing checks pass. Updated TECHNICAL_DECISIONS.md (TD-024). Real-mic test still pending.
