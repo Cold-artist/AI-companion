@@ -9,7 +9,7 @@ All animations run via QPropertyAnimation / QTimer in Python:
   - Tentacle sway per leg (5 legs, alternating phase)
   - Blink every 4-6 s (eye scale Y)
   - Tilt toward drag direction, squish on drop
-  - Listening pulse aura
+  - Listening / thinking / searching status aura and badge
   - Talking mouth open/close
 
 Public interface is identical to the old QQuickWidget version so app.py
@@ -35,8 +35,8 @@ from PySide6.QtCore import (
     QObject, QRect, QRectF, QSizeF,
 )
 from PySide6.QtGui import (
-    QColor, QMouseEvent, QPainter, QPainterPath, QBrush, QPen,
-    QRadialGradient, QTransform,
+    QColor, QFont, QFontMetricsF, QMouseEvent, QPainter, QPainterPath,
+    QBrush, QPen, QRadialGradient, QTransform,
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget, QSizePolicy, QApplication
@@ -55,7 +55,18 @@ C_PHONES     = QColor("#4A4E69")
 C_DARK       = QColor("#2B2140")
 C_CHEEK      = QColor("#F28B6B")
 C_WHITE      = QColor("#FFFFFF")
-C_AURA       = QColor(255, 179, 122, 60)   # body colour, semi-transparent
+AURA_COLORS = {
+    "listening": QColor("#35D8FF"),
+    "thinking": QColor("#B58BFA"),
+    "searching": QColor("#42DDB8"),
+    "analyzing": QColor("#FFC857"),
+}
+STATUS_LABELS = {
+    "listening": "Listening",
+    "thinking": "Thinking",
+    "searching": "Searching",
+    "analyzing": "Checking screen",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -148,6 +159,7 @@ class BeatsCharacterView(QWidget):
         self._gaze_y: float = 0.0
         self._anim_state: str = "idle"
         self._expr_state: str = "neutral"
+        self.__aura_color = QColor(AURA_COLORS["listening"])
         self._root_proxy = _RootProxy(self)
 
         # Per-leg sway phases (radians) and individual timers
@@ -172,12 +184,18 @@ class BeatsCharacterView(QWidget):
         self._talk_timer.timeout.connect(self._toggle_mouth)
         self._talk_open = False
 
-        # Listening aura animation
-        self._aura_anim = QPropertyAnimation(self, b"_aura_prop", self)
-        self._aura_anim.setDuration(1100)
-        self._aura_anim.setStartValue(0.4)
-        self._aura_anim.setEndValue(0.05)
-        self._aura_anim.setEasingCurve(QEasingCurve.Type.InOutSine)
+        # Activity aura grows and fades smoothly rather than jumping each loop.
+        self._aura_expand = QPropertyAnimation(self, b"_aura_prop")
+        self._aura_expand.setStartValue(0.12)
+        self._aura_expand.setEndValue(0.82)
+        self._aura_expand.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self._aura_contract = QPropertyAnimation(self, b"_aura_prop")
+        self._aura_contract.setStartValue(0.82)
+        self._aura_contract.setEndValue(0.12)
+        self._aura_contract.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self._aura_anim = QSequentialAnimationGroup(self)
+        self._aura_anim.addAnimation(self._aura_expand)
+        self._aura_anim.addAnimation(self._aura_contract)
         self._aura_anim.setLoopCount(-1)
 
         # Emit statusChanged once on first paint
@@ -279,9 +297,19 @@ class BeatsCharacterView(QWidget):
                 self._talk_timer.start(220)
             self._aura_anim.stop()
             self._set_aura(0.0)
-        elif state == "listening":
+        elif state in AURA_COLORS:
             self._talk_timer.stop()
             self._set_mouth_open(0.0)
+            self.__aura_color = QColor(AURA_COLORS[state])
+            duration = {
+                "listening": 520,
+                "thinking": 850,
+                "searching": 420,
+                "analyzing": 650,
+            }[state]
+            self._aura_expand.setDuration(duration)
+            self._aura_contract.setDuration(duration)
+            self._aura_anim.stop()
             self._aura_anim.start()
         else:
             self._talk_timer.stop()
@@ -477,18 +505,53 @@ class BeatsCharacterView(QWidget):
         p.translate(-100.0, -100.0)
 
         self._draw_beats(p)
+        if self._anim_state in STATUS_LABELS:
+            self._draw_status_badge(p)
 
         p.end()
 
+    def _draw_status_badge(self, p: QPainter) -> None:
+        label = STATUS_LABELS[self._anim_state]
+        font = QFont("Segoe UI")
+        font.setPointSizeF(7.0)
+        font.setWeight(QFont.Weight.DemiBold)
+        width = QFontMetricsF(font).horizontalAdvance(label) + 22
+        height = QFontMetricsF(font).height() + 4
+        bounds = QRectF((self.width() - width) / 2, 2, width, height)
+
+        p.save()
+        p.resetTransform()
+        p.setFont(font)
+        p.setPen(QPen(self.__aura_color, 1.2))
+        p.setBrush(QBrush(QColor(20, 25, 42, 235)))
+        p.drawRoundedRect(bounds, height / 2, height / 2)
+
+        dot = QColor(self.__aura_color)
+        dot.setAlphaF(0.72 + 0.28 * (0.5 + 0.5 * math.sin(self._t * 4.0)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(dot))
+        p.drawEllipse(QRectF(bounds.left() + 5, bounds.center().y() - 2, 4, 4))
+
+        p.setPen(QColor("#F5F7FF"))
+        text_bounds = QRectF(bounds.left() + 13, bounds.top(), width - 16, height)
+        p.drawText(
+            text_bounds,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            label,
+        )
+        p.restore()
+
     def _draw_beats(self, p: QPainter) -> None:
         """Draw the full Beats character centred on (100,100) in viewBox coords."""
-        # ── Listening aura ────────────────────────────────────────────
+        # ── Activity aura ─────────────────────────────────────────────
         if self.__aura > 0.01:
-            aura_c = QColor(C_AURA)
-            aura_c.setAlphaF(self.__aura * 0.55)
+            aura_c = QColor(self.__aura_color)
+            aura_c.setAlphaF(self.__aura * 0.45)
             p.setBrush(QBrush(aura_c))
-            p.setPen(Qt.PenStyle.NoPen)
-            r = 62 + (1.0 - self.__aura) * 12
+            ring = QColor(self.__aura_color)
+            ring.setAlphaF(0.4 + self.__aura * 0.6)
+            p.setPen(QPen(ring, 2.5))
+            r = 63 + (1.0 - self.__aura) * 13
             p.drawEllipse(QRectF(100 - r, 95 - r, r * 2, r * 2))
 
         # ── Soft oval shadow ──────────────────────────────────────────

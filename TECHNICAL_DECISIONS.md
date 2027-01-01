@@ -436,3 +436,14 @@ Permanent record of architectural decisions, environment findings, dependencies,
   - Make the startup status log renderer-neutral; the visible character is the user-directed QPainter/SVG Beats design, not Qt Quick 3D.
 - **Verification:** 157/157 tests pass. Added regressions for actual 110×130 parent/child widget geometry, bottom anchoring while active (and no pinning mid-drag), and rendered pixel change from tentacle motion. Python compilation and `git diff --check` pass. A normal GUI run remained visible after more than 20 seconds; Windows reported a 110×130 visible window 9 px above the work-area bottom. GUI smoke startup logs `110x130`; its test window closes but the process remains because tray operation disables `quitOnLastWindowClosed`.
 - **Limitations:** Sustained visual acceptance on the user's desktop is pending. The prior `rootObject` exceptions are absent from the current smoke run; that does not itself establish the cause of any future disappearance.
+
+## TD-038 — High-Contrast Activity Feedback and Listening Cues
+- **Date:** 2027-01-01
+- **Requirement:** Make Beats' listening state easy to see, signal when listening starts/stops, and show progress while the assistant thinks, searches, or analyzes the screen without unexpectedly opening chat.
+- **Decision and changes:**
+  - Use a distinct high-contrast aura color and compact status badge for listening, thinking, searching, and screen analysis.
+  - Play separate rising and falling short tones at listening start and stop; deduplicate lifecycle notifications so a single capture does not produce repeated cues.
+  - Route local inference, online research, and screen analysis into the visible character state; pause idle wandering during these active states.
+  - Keep chat hidden for voice requests; the character itself provides progress feedback.
+- **Verification:** Added focused tests for rendered activity-state visibility, distinct cue waveforms, progress feedback without opening chat, and listening callback deduplication. All 161 tests pass; the 7 focused Beats tests pass without the deferred Qt test signal error. `py_compile` and `git diff --check` pass.
+- **Limitations:** Audio and microphone behavior have not been acceptance-tested live. The running app was restarted to load the changes; desktop visual acceptance remains pending.

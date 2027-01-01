@@ -477,3 +477,14 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 **Requirement:** Continue using the new Beats octopus character; keep it compact, visibly animate its tentacles, and keep it floating near the bottom of the screen.
 
 **Action:** Corrected the child-widget minimum that clipped the 110×130 overlay, strengthened the tentacle sway, and kept the bottom anchor active while listening/speaking. Added focused Qt regressions; all 157 tests pass. A normal GUI run remained visibly anchored at the screen bottom for more than 20 seconds. The user still needs to confirm the visual appearance on their desktop.
+
+---
+
+## Entry 55 — 2027-01-01 (Make Listening and Thinking States Obvious)
+
+**User Prompt (verbatim):**
+> ok man everything is perfect but work on this 1 ( like its aura is of same color of its so its not visble ) 2 . (it should have 2 diff voice for like when lisyening command and when it stop listenning then off sort of so a person can know its not listening ) 3 ( imp sometimes if i ask something its taking sometime and then telling but i dont know it willl telll me or not so even whem he is thinking someting or serching do something so i should know ) work proffesionally
+
+**Requirement:** Make the listening aura visible, give distinct start/stop audio cues, and communicate thinking/searching progress on the character.
+
+**Action:** Added color-coded aura/status feedback for listening, thinking, searching, and screen analysis; distinct rising/falling listening tones; and callback deduplication. Progress feedback does not open chat automatically. Added focused regressions; all 161 tests pass. Live microphone/audio and desktop visual acceptance remain pending.

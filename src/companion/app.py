@@ -106,46 +106,67 @@ def _set_autostart(enabled: bool, logger: logging.Logger) -> None:
 # ---------------------------------------------------------------------------
 
 _last_chime = [0.0]
+_LISTEN_START_TONES = ((880.0, 0.07), (1175.0, 0.10))
+_LISTEN_END_TONES = ((1175.0, 0.06), (660.0, 0.11))
 
 
-def _play_listen_chime() -> None:
-    """Play a short soft chime when the companion starts listening."""
+def _write_chime_wav(path: str, tones: tuple[tuple[float, float], ...]) -> None:
     import math
     import os
     import struct
-    import tempfile
-    import time
     import wave
+
+    if os.path.isfile(path):
+        return
+    rate = 22050
+    frames = bytearray()
+    for frequency, duration in tones:
+        count = int(rate * duration)
+        for index in range(count):
+            envelope = min(1.0, index / 180.0) * (1.0 - index / count)
+            sample = int(
+                11000 * envelope * math.sin(2 * math.pi * frequency * index / rate)
+            )
+            frames += struct.pack("<h", sample)
+    with wave.open(path, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(bytes(frames))
+
+
+def _play_chime(filename: str, tones: tuple[tuple[float, float], ...]) -> None:
+    import os
+    import tempfile
+
+    try:
+        import winsound
+
+        path = os.path.join(tempfile.gettempdir(), filename)
+        _write_chime_wav(path, tones)
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+    except (ImportError, OSError, RuntimeError) as exc:
+        logging.getLogger("companion").warning(
+            "Could not play audio cue %s: %s", filename, exc
+        )
+        from PySide6.QtWidgets import QApplication
+        QApplication.beep()
+
+
+def _play_listen_chime() -> None:
+    """Play the rising cue when the companion starts listening."""
+    import time
 
     now = time.time()
     if now - _last_chime[0] < 0.8:
         return
     _last_chime[0] = now
-    try:
-        import winsound
+    _play_chime("beats_listen_start.wav", _LISTEN_START_TONES)
 
-        path = os.path.join(tempfile.gettempdir(), "shubh_listen_chime.wav")
-        if not os.path.isfile(path):
-            rate = 22050
-            frames = bytearray()
-            for freq, dur in ((880.0, 0.07), (1175.0, 0.10)):
-                count = int(rate * dur)
-                for i in range(count):
-                    env = min(1.0, i / 180.0) * (1.0 - i / count)
-                    sample = int(11000 * env * math.sin(2 * math.pi * freq * i / rate))
-                    frames += struct.pack("<h", sample)
-            with wave.open(path, "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(rate)
-                w.writeframes(bytes(frames))
-        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-    except Exception:
-        try:
-            from PySide6.QtWidgets import QApplication
-            QApplication.beep()
-        except Exception:
-            pass
+
+def _play_listen_end_chime() -> None:
+    """Play a distinct falling cue when microphone capture ends."""
+    _play_chime("beats_listen_end.wav", _LISTEN_END_TONES)
 
 
 def _configure_overlay_size(
@@ -680,16 +701,23 @@ def run_gui(
 
         def _set_state(state: str) -> None:
             root = window.character_view.rootObject()
-            if root is not None and state in ("idle", "walking", "listening", "talking"):
+            if root is not None and state in (
+                "idle", "walking", "listening", "thinking",
+                "searching", "analyzing", "talking",
+            ):
                 root.setProperty("animationState", state)
 
         def _on_anim_state(state: str) -> None:
-            if state in ("idle", "walking", "listening", "talking"):
+            if state in (
+                "idle", "walking", "listening", "thinking",
+                "searching", "analyzing", "talking",
+            ):
                 ui_state["value"] = state
                 _set_state(state)
 
         chat.animation_state_changed.connect(_on_anim_state)
         chat.listening_started.connect(_play_listen_chime)
+        chat.listening_ended.connect(_play_listen_end_chime)
 
         # Saying the wake word brings the companion back if it was hidden.
         # Do NOT steal keyboard focus if it is already visible.
@@ -771,7 +799,9 @@ def run_gui(
                 window,
                 window.character_view.rootObject(),
                 dragging=window.character_view.dragging,
-                active=ui_state["value"] in ("listening", "talking"),
+                active=ui_state["value"] in (
+                    "listening", "thinking", "searching", "analyzing", "talking"
+                ),
             )
         )
         wander_timer.start(33)

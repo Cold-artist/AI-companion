@@ -227,12 +227,14 @@ class TestBeatsOverlayPolish(unittest.TestCase):
         window.setCentralWidget(central)
 
         _configure_overlay_size(window, 110, 130, character_view)
+        character_view._status_emitted = True
         window.show()
         self.app.processEvents()
 
         self.assertEqual((window.width(), window.height()), (110, 130))
         self.assertEqual((character_view.width(), character_view.height()), (110, 130))
         window.close()
+        self.app.processEvents()
         character_view._tick_timer.stop()
         character_view._blink_timer.stop()
         character_view._float_group.stop()
@@ -294,6 +296,7 @@ class TestBeatsOverlayPolish(unittest.TestCase):
 
         character_view = create_character_view()
         character_view.resize(110, 130)
+        character_view._status_emitted = True
 
         def render():
             image = QImage(110, 130, QImage.Format.Format_ARGB32_Premultiplied)
@@ -317,6 +320,128 @@ class TestBeatsOverlayPolish(unittest.TestCase):
         character_view._tick_timer.stop()
         character_view._blink_timer.stop()
         character_view._float_group.stop()
+
+    def test_activity_aura_is_high_contrast_and_has_visible_status_badges(self) -> None:
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QImage, QPainter
+        from companion.character_view import create_character_view
+
+        character_view = create_character_view()
+        character_view.resize(110, 130)
+        character_view._status_emitted = True
+        expected_colors = {
+            "listening": lambda color: color.blue() > 220 and color.green() > 170 and color.red() < 100,
+            "thinking": lambda color: color.blue() > 210 and color.red() > 140 and color.green() > 100,
+            "searching": lambda color: color.green() > 180 and color.blue() > 140 and color.red() < 100,
+            "analyzing": lambda color: color.red() > 220 and color.green() > 160 and color.blue() < 150,
+        }
+        try:
+            for state, matches_color in expected_colors.items():
+                character_view.set_anim_state(state)
+                character_view._aura_anim.stop()
+                character_view._set_aura(0.82)
+                image = QImage(110, 130, QImage.Format.Format_ARGB32_Premultiplied)
+                image.fill(0)
+                painter = QPainter(image)
+                character_view.render(painter, QPoint(0, 0))
+                painter.end()
+
+                aura_pixels = sum(
+                    matches_color(image.pixelColor(x, y))
+                    for y in range(130)
+                    for x in range(110)
+                )
+                badge_pixels = sum(
+                    image.pixelColor(x, y).alpha() > 0
+                    for y in range(18)
+                    for x in range(110)
+                )
+                self.assertGreater(aura_pixels, 20, state)
+                self.assertGreater(badge_pixels, 20, state)
+        finally:
+            character_view._tick_timer.stop()
+            character_view._blink_timer.stop()
+            character_view._aura_anim.stop()
+            character_view._float_group.stop()
+
+    def test_listening_start_and_stop_cues_have_distinct_waveforms(self) -> None:
+        import wave
+        from pathlib import Path
+        from companion.app import (
+            _LISTEN_END_TONES,
+            _LISTEN_START_TONES,
+            _write_chime_wav,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            start_path = Path(tmp) / "start.wav"
+            stop_path = Path(tmp) / "stop.wav"
+            _write_chime_wav(str(start_path), _LISTEN_START_TONES)
+            _write_chime_wav(str(stop_path), _LISTEN_END_TONES)
+            with wave.open(str(start_path), "rb") as start_wav:
+                start_frames = start_wav.readframes(start_wav.getnframes())
+            with wave.open(str(stop_path), "rb") as stop_wav:
+                stop_frames = stop_wav.readframes(stop_wav.getnframes())
+
+        self.assertNotEqual(start_frames, stop_frames)
+
+    def test_thinking_and_searching_states_are_visible_without_opening_chat(self) -> None:
+        from companion.chat_panel import ChatPanel
+
+        class _Brain:
+            status = "ready"
+            model_name = "test-model"
+
+            def send_message(self, _text, callback):
+                self.callback = callback
+
+        class _Researcher:
+            def research(self, query, callback):
+                self.request = (query, callback)
+
+        brain = _Brain()
+        panel = ChatPanel(brain)
+        states = []
+        panel.animation_state_changed.connect(states.append)
+        panel.submit_text("Explain this briefly.")
+        self.assertEqual(states, ["thinking"])
+        self.assertEqual(panel._status_label.text(), "thinking…")
+        self.assertFalse(panel.isVisible())
+
+        panel._on_response("Here is the answer.", "")
+        self.assertIn("talking", states)
+        panel.close()
+
+        researcher = _Researcher()
+        panel = ChatPanel(_Brain(), researcher=researcher)
+        states = []
+        panel.animation_state_changed.connect(states.append)
+        panel.submit_text("Search online for recent Python news.")
+        self.assertEqual(states, ["searching"])
+        self.assertEqual(panel._status_label.text(), "searching the internet…")
+        self.assertFalse(panel.isVisible())
+        panel.close()
+
+    def test_listening_start_and_end_callbacks_are_deduplicated(self) -> None:
+        from companion.chat_panel import ChatPanel
+
+        class _Brain:
+            status = "ready"
+            model_name = "test-model"
+
+        panel = ChatPanel(_Brain())
+        starts = []
+        ends = []
+        panel.listening_started.connect(lambda: starts.append(True))
+        panel.listening_ended.connect(lambda: ends.append(True))
+        panel._on_listening_ended()
+        panel._on_listening_started()
+        panel._on_listening_started()
+        panel._on_listening_ended()
+        panel._on_listening_ended()
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(len(ends), 1)
+        panel.close()
 
 
 class TestPhase5AiBrain(unittest.TestCase):

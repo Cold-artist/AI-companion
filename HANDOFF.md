@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-037 — compact Beats overlay, persistent bottom anchoring, and visible tentacle sway
-**Next agent starts here:** The current user-directed Beats octopus uses a **110×130** overlay; the child view now fits its parent, the bottom anchor remains active while listening/speaking, and tentacles sway visibly. **157/157 tests pass.** The normal app has been launched and its Windows overlay remained visible at 110×130, 9 px above the work-area bottom, after more than 20 seconds.
+**Last updated:** After TD-038 — high-contrast activity feedback, listening cues, and thinking/search status
+**Next agent starts here:** The current user-directed Beats octopus uses a **110×130** overlay with a contrasting, color-coded activity aura, compact state badge, distinct listening-start/stop cues, and visible thinking/searching/screen-analysis states. **161/161 tests pass.** Updated app was relaunched; live microphone behavior and on-desktop visual acceptance remain to be checked.
 
 ---
 
@@ -26,11 +26,11 @@
 ## Current Task and Verification
 
 - **Active phase:** Phase 13 — reliability follow-up.
-- **Last completed task:** TD-037 — corrected the overlay/child size mismatch, pinned Beats near the taskbar during active states, strengthened tentacle sway, and added GUI regressions.
-- **Current working state:** All 157 unit tests pass. The normal app process remains running; its visible overlay window measured 110×130 with a 9 px bottom gap, and the current startup log has no `rootObject` exception. The smoke process required manual stop after its window closed because tray-mode event-loop policy prevents automatic application exit.
-- **Files modified for this task:** `src/companion/app.py`, `src/companion/character_view.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
-- **Testing:** 157/157 unit tests pass; `py_compile` and `git diff --check` pass; rendered 110×130 frame shows 741 changed pixels during the animated tentacle frame (previous ±5° sway rendered 489); live Windows inspection confirmed a visible 110×130 overlay 9 px above the work-area bottom after more than 20 seconds.
-- **Incomplete work:** Sustained visual/desktop acceptance of the companion and live microphone wake detection remain pending; Spotify playback and real Windows save-dialog behavior are also still unverified.
+- **Last completed task:** TD-038 — added contrasting color-coded activity feedback, compact status badges, distinct listening-start/stop tones, and visible thinking/searching/screen-analysis states without opening chat automatically.
+- **Current working state:** All 161 unit tests pass. The old app instance was identified by its exact PID and command line, stopped, and relaunched with the updated code. Listening callback duplication is guarded; a Qt test-only deferred-signal warning was fixed by marking render-only test widgets as already initialized.
+- **Files modified for this task:** `src/companion/app.py`, `src/companion/character_view.py`, `src/companion/chat_panel.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
+- **Testing:** 161/161 unit tests pass; the 7 focused Beats tests pass without the deferred Qt signal error; `py_compile` and `git diff --check` pass. Full-suite output still includes unrelated config-fixture and HTTP/resource cleanup warnings.
+- **Incomplete work:** Live visual acceptance and real-microphone cue/listening behavior remain pending; Spotify playback and real Windows save-dialog behavior are also still unverified.
 
 ---
 
@@ -46,6 +46,7 @@
 Current user-directed desktop character is **Beats**, the octopus design created with another agent. This intentionally supersedes the old 3D human renderer for the visible overlay; the PRD's original 3D-character requirement remains unchanged. The visible character is a compact QPainter/SVG widget:
 
 - **Beats character** — transparent overlay, always-on-top, draggable, resizable corner grip, 110×130 default, gently floats and sways its tentacles, stays 8 px above the taskbar (except while being dragged), and drifts horizontally while idle.
+- **Activity feedback (TD-038)** — high-contrast aura colors and a compact status badge distinguish listening, thinking, searching, and screen analysis; separate short tones mark listening start and stop. Voice progress feedback does not auto-open chat.
 - **System tray** — hide/show, open chat, exit.
 - **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, **Open application**, **Search files**, hide, exit.
 - **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
@@ -103,10 +104,11 @@ Current user-directed desktop character is **Beats**, the octopus design created
 ## Exact Next Task
 
 Continue Phase 13 reliability work:
-1. Get desktop acceptance that the Beats octopus is fully visible at the requested compact size and remains near the bottom during listening and speaking.
-2. Verify wake-word capture with the user's real microphone and inspect the logged transcript/segment scores.
-3. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
-4. Verify the graceful app-close request on a harmless real window and confirm an unsaved document's save prompt is preserved.
+1. Get desktop acceptance that the Beats octopus and its aura/status badge are visible at the requested compact size and remain near the bottom during listening and speaking.
+2. Verify the user's real microphone produces exactly one distinct start and stop cue per capture, and that thinking/searching feedback is visible during a delayed request.
+3. Verify wake-word capture with the user's real microphone and inspect the logged transcript/segment scores.
+4. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
+5. Verify the graceful app-close request on a harmless real window and confirm an unsaved document's save prompt is preserved.
 
 Do not report visual acceptance, real-microphone activation, Spotify playback, or safe unsaved-work handling as verified until each is tested. The GUI smoke window closes as intended, but the process does not exit because tray mode disables quit-on-last-window.
 
@@ -143,7 +145,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 154 tests (Phases 1-13 + TD-035/036, all pass)
+├── tests/test_foundation.py                 161 tests (Phases 1-13 + TD-035/036/037/038, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
