@@ -28,6 +28,9 @@ psutil>=5.9,<8.0
 # pywin32: Windows API bindings (GetForegroundWindow, GetWindowThreadProcessId).
 pywin32>=306
 
+# Beats character — animated SVG rendered in a transparent WebEngine view
+PySide6-WebEngine>=6.8,<7.0
+
 # Phase 9 — Screen Awareness (zero-budget, MIT/HIP licensed)
 # mss: fast screen capture, fallback to Pillow ImageGrab.
 mss>=10.0,<11.0

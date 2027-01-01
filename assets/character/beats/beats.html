@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    /* Only the SVG itself captures pointer events */
+    pointer-events: none;
+  }
+
+  #beats-wrap {
+    position: relative;
+    pointer-events: auto;
+    cursor: grab;
+    /* soft oval shadow beneath the character */
+    filter: drop-shadow(0 12px 18px rgba(0,0,0,0.22));
+  }
+  #beats-wrap:active { cursor: grabbing; }
+
+  /* ── Float up/down 8 px, 3 s loop ── */
+  @keyframes float {
+    0%, 100% { transform: translateY(0px) rotate(var(--tilt, 0deg)); }
+    50%       { transform: translateY(-8px) rotate(var(--tilt, 0deg)); }
+  }
+
+  /* ── Squish on drop ── */
+  @keyframes squish {
+    0%   { transform: scaleY(1)   scaleX(1); }
+    30%  { transform: scaleY(.82) scaleX(1.14); }
+    60%  { transform: scaleY(1.06) scaleX(.97); }
+    100% { transform: scaleY(1)   scaleX(1); }
+  }
+
+  /* ── Blink: squash eye height to near-zero ── */
+  @keyframes blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    94%, 98%      { transform: scaleY(0.06); }
+  }
+
+  /* ── Tentacle sway ── */
+  @keyframes sway-a {
+    0%, 100% { transform: rotate(0deg); }
+    50%      { transform: rotate(5deg); }
+  }
+  @keyframes sway-b {
+    0%, 100% { transform: rotate(0deg); }
+    50%      { transform: rotate(-5deg); }
+  }
+
+  /* Listening pulse aura */
+  @keyframes pulse-aura {
+    0%   { opacity: 0.55; r: 62; }
+    50%  { opacity: 0.18; r: 72; }
+    100% { opacity: 0.55; r: 62; }
+  }
+
+  /* Talking mouth bounce */
+  @keyframes talk-mouth {
+    0%, 100% { d: path("M93 116Q100 124 107 116"); }
+    40%      { d: path("M93 116Q100 130 107 116"); }
+  }
+
+  /* ── Apply float to the whole SVG ── */
+  #beats-svg {
+    animation: float 3s ease-in-out infinite;
+    transform-origin: center bottom;
+    display: block;
+  }
+
+  /* Squish class applied by JS on drop */
+  #beats-svg.squishing {
+    animation: squish 0.38s ease-out forwards;
+  }
+
+  /* ── Tentacle sway – alternating phase per leg ── */
+  .leg:nth-child(odd)  { transform-origin: 0% 0%; animation: sway-a 2.4s ease-in-out infinite; }
+  .leg:nth-child(even) { transform-origin: 0% 0%; animation: sway-b 2.6s ease-in-out infinite; }
+
+  /* ── Eye blink group ── */
+  #eyes {
+    transform-origin: 100px 98px;
+    animation: blink 5s ease-in-out infinite;
+  }
+
+  /* Override blink timing per state — JS toggles these classes on <svg> */
+  #beats-svg.state-talking #mouth {
+    animation: talk-mouth 0.22s linear infinite;
+  }
+  #beats-svg.state-listening #head-aura {
+    animation: pulse-aura 1.1s ease-in-out infinite;
+  }
+
+  /* Reduced motion: disable non-essential animations */
+  @media (prefers-reduced-motion: reduce) {
+    #beats-svg, .leg, #eyes { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="beats-wrap">
+    <svg id="beats-svg" xmlns="http://www.w3.org/2000/svg"
+         viewBox="0 0 200 200" width="110" height="110">
+
+      <!-- Listening aura (hidden until state-listening) -->
+      <circle id="head-aura" cx="100" cy="95" r="62"
+              fill="#FFB37A" opacity="0" />
+
+      <!-- Tentacles -->
+      <g id="legs" transform="translate(100 95)"
+         fill="none" stroke="#FFB37A" stroke-width="17" stroke-linecap="round">
+        <path class="leg" d="M-36 35q-15 35-36 28"/>
+        <path class="leg" d="M-17 45q0 35-20 42"/>
+        <path class="leg" d="M5 48q-8 30 10 43"/>
+        <path class="leg" d="M23 44q0 33 24 40"/>
+        <path class="leg" d="M39 32q15 35 36 24"/>
+      </g>
+
+      <!-- Body -->
+      <circle id="head" cx="100" cy="95" r="60" fill="#FFB37A"/>
+
+      <!-- Headphones -->
+      <g id="headphones">
+        <path d="M40 90Q42 27 100 27Q158 27 160 90"
+              fill="none" stroke="#4A4E69" stroke-width="9"/>
+        <rect x="28"  y="75" width="23" height="40" rx="9" fill="#4A4E69"/>
+        <rect x="149" y="75" width="23" height="40" rx="9" fill="#4A4E69"/>
+      </g>
+
+      <!-- Eyes -->
+      <g id="eyes" fill="#2B2140">
+        <circle cx="78"  cy="98" r="12.5"/>
+        <circle cx="122" cy="98" r="12.5"/>
+        <circle cx="82"  cy="93" r="4.5" fill="#fff"/>
+        <circle cx="126" cy="93" r="4.5" fill="#fff"/>
+      </g>
+
+      <!-- Cheeks -->
+      <g fill="#F28B6B" opacity=".6">
+        <ellipse cx="63"  cy="117" rx="9" ry="5"/>
+        <ellipse cx="137" cy="117" rx="9" ry="5"/>
+      </g>
+
+      <!-- Mouth -->
+      <path id="mouth"
+            d="M93 116Q100 124 107 116"
+            fill="none" stroke="#2B2140" stroke-width="3"
+            stroke-linecap="round"/>
+    </svg>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var svg = document.getElementById('beats-svg');
+
+  /* ── State bridge (called by Python via runJavaScript) ── */
+  window.setAnimationState = function (state) {
+    svg.classList.remove('state-idle','state-walking','state-listening','state-talking');
+    svg.classList.add('state-' + state);
+  };
+
+  window.setExpressionState = function (expr) {
+    svg.classList.remove('expr-neutral','expr-happy','expr-concerned','expr-curious','expr-sleepy');
+    svg.classList.add('expr-' + expr);
+
+    /* Tint eyes/mouth per expression */
+    var eyes  = document.getElementById('eyes');
+    var mouth = document.getElementById('mouth');
+    if (expr === 'happy') {
+      mouth.setAttribute('d', 'M90 114Q100 126 110 114');
+    } else if (expr === 'concerned') {
+      mouth.setAttribute('d', 'M90 120Q100 112 110 120');
+    } else if (expr === 'curious') {
+      mouth.setAttribute('d', 'M93 116Q100 124 107 116');
+      /* one eyebrow-like tilt via a slight rotation on the whole eyes group */
+      eyes.style.transform = 'rotate(-6deg)';
+      return;
+    } else if (expr === 'sleepy') {
+      /* half-close eyes by scaling */
+      eyes.style.transform = 'scaleY(0.45) translateY(28px)';
+      return;
+    } else {
+      /* neutral */
+      mouth.setAttribute('d', 'M93 116Q100 124 107 116');
+    }
+    eyes.style.transform = '';
+  };
+
+  /* ── Tilt toward drag direction ── */
+  var tiltDeg = 0;
+  function setTilt(deg) {
+    tiltDeg = deg;
+    svg.style.setProperty('--tilt', deg + 'deg');
+  }
+
+  /* ── Drop squish ── */
+  function doSquish() {
+    svg.classList.remove('squishing');
+    void svg.offsetWidth; /* reflow to restart */
+    svg.classList.add('squishing');
+    setTimeout(function () { svg.classList.remove('squishing'); }, 400);
+    setTilt(0);
+  }
+
+  /* ── Context-menu bridge ── */
+  window.triggerContextMenu = function () {
+    svg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+  };
+
+  /* ── Notify Python of right-click ── */
+  svg.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    if (window.BeatsChannel) {
+      window.BeatsChannel.postMessage(JSON.stringify({
+        type: 'contextmenu',
+        x: Math.round(e.clientX),
+        y: Math.round(e.clientY)
+      }));
+    }
+  });
+
+  /* ── Notify Python of left-click (open chat) ── */
+  svg.addEventListener('click', function (e) {
+    if (window.BeatsChannel) {
+      window.BeatsChannel.postMessage(JSON.stringify({ type: 'click' }));
+    }
+  });
+
+  /* ── Drag: tilt + notify Python of new position ── */
+  var dragging = false;
+  var dragStartX = 0, dragStartY = 0;
+  var winStartX = 0, winStartY = 0;
+
+  function onPointerDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    if (window.BeatsChannel) {
+      window.BeatsChannel.postMessage(JSON.stringify({
+        type: 'dragstart',
+        gx: Math.round(e.screenX),
+        gy: Math.round(e.screenY)
+      }));
+    }
+    e.preventDefault();
+  }
+
+  function onPointerMove(e) {
+    if (!dragging) return;
+    var dx = e.clientX - dragStartX;
+    var dy = e.clientY - dragStartY;
+    var tilt = Math.max(-18, Math.min(18, dx * 0.35));
+    setTilt(tilt);
+    if (window.BeatsChannel) {
+      window.BeatsChannel.postMessage(JSON.stringify({
+        type: 'dragmove',
+        gx: Math.round(e.screenX),
+        gy: Math.round(e.screenY)
+      }));
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    doSquish();
+    if (window.BeatsChannel) {
+      window.BeatsChannel.postMessage(JSON.stringify({
+        type: 'dragend',
+        gx: Math.round(e.screenX),
+        gy: Math.round(e.screenY)
+      }));
+    }
+  }
+
+  /* Double-click → glide back to default position */
+  var lastClick = 0;
+  svg.addEventListener('mousedown', function (e) {
+    var now = Date.now();
+    if (now - lastClick < 350) {
+      if (window.BeatsChannel) {
+        window.BeatsChannel.postMessage(JSON.stringify({ type: 'doubleclick' }));
+      }
+    }
+    lastClick = now;
+  });
+
+  document.addEventListener('mousedown',  onPointerDown);
+  document.addEventListener('mousemove',  onPointerMove);
+  document.addEventListener('mouseup',    onPointerUp);
+  document.addEventListener('touchstart', function(e){ onPointerDown(e.touches[0]); }, {passive:false});
+  document.addEventListener('touchmove',  function(e){ onPointerMove(e.touches[0]); e.preventDefault(); }, {passive:false});
+  document.addEventListener('touchend',   function(e){ onPointerUp(e.changedTouches[0]); });
+
+})();
+</script>
+</body>
+</html>

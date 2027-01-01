@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+<g id="legs" transform="translate(100 95)" fill="none" stroke="#FFB37A" stroke-width="17" stroke-linecap="round"><path class="leg" d="M-36 35q-15 35-36 28"/><path class="leg" d="M-17 45q0 35-20 42"/><path class="leg" d="M5 48q-8 30 10 43"/><path class="leg" d="M23 44q0 33 24 40"/><path class="leg" d="M39 32q15 35 36 24"/></g>
+<circle id="head" cx="100" cy="95" r="60" fill="#FFB37A"/>
+<g id="headphones"><path d="M40 90Q42 27 100 27Q158 27 160 90" fill="none" stroke="#4A4E69" stroke-width="9"/><rect x="28" y="75" width="23" height="40" rx="9" fill="#4A4E69"/><rect x="149" y="75" width="23" height="40" rx="9" fill="#4A4E69"/></g>
+<g id="eyes" fill="#2B2140"><circle cx="78" cy="98" r="12.5"/><circle cx="122" cy="98" r="12.5"/><circle cx="82" cy="93" r="4.5" fill="#fff"/><circle cx="126" cy="93" r="4.5" fill="#fff"/></g>
+<g fill="#F28B6B" opacity=".6"><ellipse cx="63" cy="117" rx="9" ry="5"/><ellipse cx="137" cy="117" rx="9" ry="5"/></g>
+<path id="mouth" d="M93 116Q100 124 107 116" fill="none" stroke="#2B2140" stroke-width="3" stroke-linecap="round"/>
+</svg>
