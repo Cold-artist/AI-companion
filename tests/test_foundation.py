@@ -36,7 +36,7 @@ class TestConfigManager(unittest.TestCase):
 
             cfg = ConfigManager(user_path=user_path)
             self.assertEqual(cfg.get("window.width"), 640)
-            self.assertEqual(cfg.get("window.height"), 300)
+            self.assertEqual(cfg.get("window.height"), 130)
 
             cfg.set("character.personality", "curious")
             saved_path = cfg.save()

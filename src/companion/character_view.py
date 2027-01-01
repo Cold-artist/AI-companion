@@ -192,25 +192,26 @@ class BeatsCharacterView(QWidget):
         logger.info("BeatsCharacterView initialised.")
 
     # ------------------------------------------------------------------
-    # Float animation
+    # Float animation — clean ping-pong using sequential group
     # ------------------------------------------------------------------
     def _setup_float_anim(self) -> None:
-        self._float_anim = QPropertyAnimation(self, b"_float_y_prop", self)
-        self._float_anim.setDuration(1500)
-        self._float_anim.setStartValue(0.0)
-        self._float_anim.setEndValue(-8.0)
-        self._float_anim.setEasingCurve(QEasingCurve.Type.InOutSine)
-        self._float_anim.setLoopCount(-1)
-        self._float_anim.start()
+        down = QPropertyAnimation(self, b"_float_y_prop", self)
+        down.setDuration(1500)
+        down.setStartValue(0.0)
+        down.setEndValue(-8.0)
+        down.setEasingCurve(QEasingCurve.Type.InOutSine)
 
-        # Reverse direction to bounce
-        def _reverse():
-            if self._float_anim.direction() == QPropertyAnimation.Direction.Forward:
-                self._float_anim.setDirection(QPropertyAnimation.Direction.Backward)
-            else:
-                self._float_anim.setDirection(QPropertyAnimation.Direction.Forward)
-        self._float_anim.finished.connect(_reverse)
-        self._float_anim.setLoopCount(-1)
+        up = QPropertyAnimation(self, b"_float_y_prop", self)
+        up.setDuration(1500)
+        up.setStartValue(-8.0)
+        up.setEndValue(0.0)
+        up.setEasingCurve(QEasingCurve.Type.InOutSine)
+
+        self._float_group = QSequentialAnimationGroup(self)
+        self._float_group.addAnimation(down)
+        self._float_group.addAnimation(up)
+        self._float_group.setLoopCount(-1)   # infinite loop on the group
+        self._float_group.start()
 
     # ------------------------------------------------------------------
     # Blink animation (random interval 4–6 s)
@@ -417,8 +418,25 @@ class BeatsCharacterView(QWidget):
         seq.start()
 
     # ------------------------------------------------------------------
-    # Glide to default position (bottom-right)
+    # setClearColor — no-op: transparency is handled by WA_TranslucentBackground
     # ------------------------------------------------------------------
+    def setClearColor(self, color) -> None:   # noqa: N802
+        pass   # transparency already set via widget attributes
+
+    # ------------------------------------------------------------------
+    # rootObject() — returns the proxy that app.py calls setProperty() on
+    # ------------------------------------------------------------------
+    def rootObject(self):  # noqa: N802
+        return self._root_proxy
+
+    # ------------------------------------------------------------------
+    # status() — stub to match QQuickWidget.status API used in app.py
+    # ------------------------------------------------------------------
+    class _Status:
+        name = "Ready"
+
+    def status(self):
+        return self._Status()
     def _glide_to_default(self) -> None:
         win = self.window()
         scr = win.screen()

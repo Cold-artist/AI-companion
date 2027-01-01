@@ -202,12 +202,14 @@ def run_gui(
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
             self.setStyleSheet("QMainWindow { background: transparent; }")
+            # Small size for Beats — 110×130 px default
             self.resize(
-                max(200, min(int(config.get("window.width", 260)), 800)),
-                max(240, min(int(config.get("window.height", 300)), 900)),
+                max(90, min(int(config.get("window.width", 110)), 200)),
+                max(110, min(int(config.get("window.height", 130)), 240)),
             )
-            self.setMinimumSize(180, 240)
+            self.setMinimumSize(90, 110)
 
+            # Position: bottom-centre by default; restore saved pos if available
             saved_x = config.get("window.x")
             saved_y = config.get("window.y")
             if (
@@ -216,6 +218,16 @@ def run_gui(
                 and saved_y is not None
             ):
                 self.move(int(saved_x), int(saved_y))
+            else:
+                # Place at bottom-centre on first run
+                from PySide6.QtWidgets import QApplication as _QApp
+                scr = _QApp.primaryScreen()
+                if scr is not None:
+                    geo = scr.availableGeometry()
+                    self.move(
+                        geo.center().x() - self.width() // 2,
+                        geo.bottom() - self.height() - 32,
+                    )
 
             # --- Central widget & layout ---------------------------------
             central = QWidget()
@@ -673,61 +685,71 @@ def run_gui(
         import random
 
         class _Wander:
+            """Drifts Beats slowly left/right along the bottom of the screen."""
             def __init__(self) -> None:
                 self.x = 0.0
                 self.y = 0.0
                 self.tx = 0.0
                 self.ty = 0.0
                 self.moving = False
-                self.pause = 1.5
-                self.speed = 150.0  # pixels per second
+                self.pause = 2.0          # seconds before first drift
+                self.speed = 60.0         # px/s — slow, gentle drift
+
+            def _bottom_y(self, win) -> float:
+                """Y coordinate that places Beats just above the taskbar."""
+                scr = win.screen()
+                geo = scr.availableGeometry() if scr is not None else win.geometry()
+                return float(geo.bottom() - win.height() - 8)
 
             def pick_target(self, win) -> None:
                 scr = win.screen()
                 geo = scr.availableGeometry() if scr is not None else win.geometry()
-                w = min(win.width(), geo.width())
-                h = min(win.height(), geo.height())
-                self.tx = float(random.randint(geo.left(), geo.right() - w)) if geo.right() - w > geo.left() else float(geo.left())
-                self.ty = float(random.randint(geo.top(), geo.bottom() - h)) if geo.bottom() - h > geo.top() else float(geo.top())
+                margin = 20
+                left  = geo.left() + margin
+                right = geo.right() - win.width() - margin
+                if right <= left:
+                    right = left + 1
+                # Only drift horizontally — stay at the bottom
+                self.tx = float(random.randint(left, right))
+                self.ty = self._bottom_y(win)
 
             def tick(self, win, root) -> None:
                 if root is None or not win.isVisible():
                     return
+                # Pause while user is dragging or companion is active
                 if window.character_view.dragging or ui_state["value"] in ("listening", "talking"):
                     if self.moving:
                         self.moving = False
                         root.setProperty("animationState", "idle")
                     return
+
+                # Always keep Y pinned to bottom even if screen resized
+                bottom_y = self._bottom_y(win)
+                if abs(win.y() - bottom_y) > 4:
+                    win.move(win.x(), int(bottom_y))
+
                 if not self.moving:
                     self.pause -= 0.033
                     if self.pause <= 0.0:
                         self.x = float(win.x())
                         self.y = float(win.y())
                         self.pick_target(win)
-                        if abs(self.tx - self.x) < 8 and abs(self.ty - self.y) < 8:
-                            self.pause = 1.0
+                        if abs(self.tx - self.x) < 8:
+                            self.pause = random.uniform(3.0, 6.0)
                             return
                         self.moving = True
-                        ui_state["value"] = "walking"
-                        root.setProperty("animationState", "walking")
                     return
+
                 dx = self.tx - self.x
-                dy = self.ty - self.y
-                dist = (dx * dx + dy * dy) ** 0.5
+                dist = abs(dx)
                 step = self.speed * 0.033
                 if dist <= max(step, 2.0):
                     win.move(int(round(self.tx)), int(round(self.ty)))
                     self.moving = False
                     self.pause = random.uniform(3.0, 7.0)
-                    ui_state["value"] = "idle"
-                    root.setProperty("animationState", "idle")
-                    root.setProperty("walkYaw", 0.0)
                     return
-                self.x += dx / dist * step
-                self.y += dy / dist * step
-                win.move(int(round(self.x)), int(round(self.y)))
-                # Face the direction of travel a little for a 3D walk feel
-                root.setProperty("walkYaw", max(-16.0, min(16.0, dx / max(dist, 1.0) * 14.0)))
+                self.x += (dx / dist) * step
+                win.move(int(round(self.x)), int(round(self.ty)))
 
         wander = _Wander()
         wander_timer = QTimer(window)
