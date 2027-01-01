@@ -29,6 +29,8 @@ Design decisions (TD-016):
 from __future__ import annotations
 
 import ast
+import difflib
+import json
 import logging
 import math
 import operator
@@ -438,6 +440,65 @@ def _find_start_menu_shortcut(name: str) -> str | None:
     return best[1] if best is not None else None
 
 
+_START_APPS_CACHE: dict[str, str] | None = None
+
+
+def _get_start_apps(force_refresh: bool = False) -> dict[str, str]:
+    """Return {lowercase_name: AppID} for all installed Windows/Store/PWA apps."""
+    global _START_APPS_CACHE
+    if _START_APPS_CACHE is not None and not force_refresh:
+        return _START_APPS_CACHE
+    apps: dict[str, str] = {}
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                data = json.loads(proc.stdout)
+                if isinstance(data, dict):
+                    data = [data]
+                for entry in data:
+                    aname = str(entry.get("Name") or "").strip().lower()
+                    aid = str(entry.get("AppID") or "").strip()
+                    if aname and aid and aname not in apps:
+                        apps[aname] = aid
+        except Exception as exc:
+            logger.debug("Get-StartApps lookup failed: %s", exc)
+    _START_APPS_CACHE = apps
+    return apps
+
+
+def _find_installed_start_app(name: str) -> tuple[str, str] | None:
+    """Find (display_name, AppID) in Get-StartApps with exact, prefix, or fuzzy match."""
+    key = (name or "").strip().lower()
+    if not key or len(key) < 2:
+        return None
+    apps = _get_start_apps()
+    if not apps:
+        return None
+    if key in apps:
+        return (key, apps[key])
+    # Prefix / word match (e.g. "blender" -> "blender 5.3", "epic" -> "epic games launcher")
+    prefix = [k for k in apps if k.startswith(key + " ") or key in k.split()]
+    if prefix:
+        best = min(prefix, key=len)
+        return (best, apps[best])
+    # Conservative fuzzy match for small Whisper typos (e.g. "discrd" -> "discord")
+    if len(key) >= 4:
+        matches = difflib.get_close_matches(key, list(apps.keys()), n=1, cutoff=0.78)
+        if matches:
+            return (matches[0], apps[matches[0]])
+    return None
+
+
 def _resolve_folder_by_name(name: str) -> Path | None:
     """Find a user folder by friendly name or simple folder name."""
     raw = (name or "").strip()
@@ -529,6 +590,22 @@ def open_app(name: str) -> str:
             return f"Opened {name}."
         except OSError:
             pass
+    # Win32 + Microsoft Store / UWP + PWA apps via shell:AppsFolder
+    start_app = _find_installed_start_app(key)
+    if start_app is not None:
+        display_name, app_id = start_app
+        try:
+            os.startfile(f"shell:AppsFolder\\{app_id}")  # type: ignore[attr-defined]
+            return f"Opened {display_name.title()}."
+        except OSError:
+            try:
+                subprocess.Popen(
+                    ["explorer.exe", f"shell:AppsFolder\\{app_id}"],
+                    close_fds=True,
+                )
+                return f"Opened {display_name.title()}."
+            except OSError:
+                pass
     raise ValueError(
         f"Could not find or open '{name}'. Try the full path or a supported app name."
     )
@@ -854,6 +931,25 @@ def resolve_spotify_track_id(query: str) -> str | None:
     q = re.sub(r"\s+", " ", (query or "").strip(" .,!?")).strip()
     if not q:
         return None
+    # 1) Primary: ddgs search for canonical open.spotify.com/track/<id> URLs
+    try:
+        from ddgs import DDGS
+
+        with DDGS() as ddgs:
+            results = list(ddgs.text(f"site:open.spotify.com/track {q}", max_results=5))
+        for item in results:
+            href = urllib.parse.unquote(str(item.get("href") or item.get("url") or ""))
+            m = re.search(
+                r"open\.spotify\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})",
+                href,
+            )
+            if m:
+                logger.info("Resolved Spotify track for %r → %s", q, m.group(1))
+                return m.group(1)
+    except Exception as exc:
+        logger.debug("ddgs Spotify lookup failed for %r: %s", q, exc)
+
+    # 2) Fallback: Spotify public search page
     try:
         url = "https://open.spotify.com/search/" + urllib.parse.quote(q)
         req = urllib.request.Request(url, headers=_UA_HEADERS)
@@ -867,8 +963,7 @@ def resolve_spotify_track_id(query: str) -> str | None:
     except Exception as exc:
         logger.info("Spotify track lookup failed for %r: %s", q, exc)
 
-    # Public search fallback: Bing result pages often expose canonical
-    # open.spotify.com/track/<id> URLs.
+    # 3) Last resort: Bing HTML
     try:
         bing_url = "https://www.bing.com/search?" + urllib.parse.urlencode({
             "q": f"{q} spotify track",
@@ -1124,12 +1219,19 @@ class AutomationManager:
         """Strip polite fillers, wake leftovers, and repeated command phrases."""
         s = raw.strip()
         # Strip leading fillers even when followed by punctuation: "Hey, ..."
+        # Also strip observed Whisper wake-word mishearings ("he should",
+        # "here's your", "hey should") when they precede a real command verb.
         s = re.sub(
             r"^(?:(?:hey|hi|ok|okay|yo|let'?s|now|just|actually|so)\b[,\s:;!?\-]*|shubh(?:a|am)?\b[,\s:;!?\-]*|please\b[,\s]*)+",
             "", s, flags=re.IGNORECASE,
         )
         s = re.sub(
-            r"^(?:can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+)",
+            r"^(?:he\s+should|here'?s\s+your|hi\s+job|hey\s+should|hey\s+job)\s+"
+            r"(?=(?:open|launch|start|close|exit|quit|play|search|find|tell|what|show|volume|mute|pause|resume|next|previous|take|lock|copy|paste|undo|save|scroll|refresh|remind|create|make|delete|type)\b)",
+            "", s, flags=re.IGNORECASE,
+        )
+        s = re.sub(
+            r"^(?:i\s+want\s+you\s+to\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+|please\s+)",
             "", s, flags=re.IGNORECASE,
         )
         while True:
@@ -1160,7 +1262,7 @@ class AutomationManager:
                         break
         return s.strip()
 
-    def execute(self, text: str) -> tuple[bool, str]:
+    def execute(self, text: str, *, active_app: str = "") -> tuple[bool, str]:
         """Try to handle a natural-language automation command.
 
         Returns (handled, reply). handled=False means it is not an automation
@@ -1291,6 +1393,8 @@ class AutomationManager:
                 q = m.group(1).strip()
                 if not _is_unspecified_track_query(q):
                     q = re.sub(r"^(?:the|a)\s+(?:song|track|music|video)\s+", "", q, flags=re.IGNORECASE).strip() or q
+                if "spotify" in (active_app or "").lower():
+                    return True, play_on_spotify(q)
                 return True, play_youtube(q)
             m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
             if m:

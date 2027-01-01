@@ -317,7 +317,8 @@ class ChatPanel(QWidget):
             return
         # Route permitted computer automation commands (Phase 11)
         if self._automation is not None:
-            handled, reply = self._automation.execute(text)
+            active_app = getattr(self._brain, "_app_process", "") or ""
+            handled, reply = self._automation.execute(text, active_app=active_app)
             if handled:
                 self._add_bubble(text, "user")
                 self._add_bubble(reply, "assistant")
@@ -507,6 +508,12 @@ class ChatPanel(QWidget):
             "browse the web",
             "browse for",
             "search for",
+            "search about",
+            "search and tell me",
+            "find info on",
+            "find information",
+            "tell me about",
+            "who is ",
             "find jobs",
             "find a job",
             "find me a job",

@@ -457,3 +457,12 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 > hey buuddy first of all see the prd and all the documents again we have done a lot of things in other agents but the thing is not working as originally we planned go to roots and every code see and then revveive this stupid ai comapnion whiich is not doing anything
 
 **Action:** Performed full read of PRD, HANDOFF, TECHNICAL_DECISIONS, USER_PROMPTS, every Python/QML source file, runtime `logs/companion.log`, and character preview renders. Identified and fixed the true root causes (see `TD-035`) instead of layering more string-stripping hacks.
+
+---
+
+## Entry 53 — 2027-01-01T11:18:47+05:30 (Live Test Failures: Apps, Spotify Track, Hearing, Search)
+
+**User Prompt (verbatim):**
+> cmmon its stupid as hell it cant perform any task in my screen it can only open notepad and spotify it cant open any other app or folder in my laptop its like to stupid also it can open spotify but cant play the song which i say also its hearing is not good manytimes also he is a fool it cant search anyting and telll me
+
+**Action:** Analyzed live `logs/companion.log` (`11:07–11:19`), verified Bing HTML was returning random garbage (GA4/RetroPie/Hindi news) while `ddgs` returns 5/5 real results and real Spotify track IDs (`open.spotify.com/track/...`), verified `Get-StartApps` lists all Windows/Store/PWA apps, and upgraded Whisper STT to `small.en` (CUDA/float16) for Indian-English accuracy. See `TD-036`.

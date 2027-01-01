@@ -402,3 +402,23 @@ Permanent record of architectural decisions, environment findings, dependencies,
   - `ai_brain.py`, `screen_awareness.py`, `online_research.py`: Honored `ai.ollama_base` and `ai.preferred_model` on reconnect; removed duplicate source-append branch.
   - `app.py`, `app_awareness.py`: Preferred `pythonw.exe` for auto-start; stopped stealing focus on already-visible wake; paused `_Wander` when hidden; initialized `_poll_loop` from existing state.
 - **Note on 3D character likeness:** `data/character_preview.png` confirms the character is genuinely 3D and matches the outfit conceptually, but remains blocky procedural geometry (not yet close to the reference photo's fidelity). Left untouched in this revival pass to prioritize making core voice/AI/automation rock solid first.
+
+---
+
+## TD-036 — Real Web Search (`ddgs`), Spotify Direct Track IDs, Full Windows App Discovery, Whisper `small.en`
+- **Date:** 2027-01-01
+- **Evidence from live session log (`11:07–11:19`) and probes:**
+  1. **Search was returning total garbage:** `search_web("latest Python frameworks")` returned NDTV/AajTak Hindi news and random unrelated pages (`GA4 tag ID`, `RetroPie`, `safe search`); `lite.duckduckgo.com` returned a 15 KB bot page.
+  2. **Spotify track lookup failed:** `open.spotify.com/search/...` and Bing HTML both returned `None` for `"Aarzu"`.
+  3. **Missing installed apps:** `open_app()` did not query `Get-StartApps` (`shell:AppsFolder\<AppID>`), missing Store/UWP/Squirrel/PWA apps like Discord, Claude, ChatGPT, Cursor, Antigravity, Blender 5.3, Crunchyroll, Duolingo, etc.
+  4. **Whisper `base.en` misheard Indian-English speech:** Live logs showed `"Discord"` → `"the squad"`, `"Task Manager"` → `"text maker"`, `"Grok AI"` → `"Grog AI"`, `"Hey Shubh"` → `"Hey, Shoop!"` / `"Hey Chub"` / `"Hey, Jub."` / `"He should"`, and `"He should close the Spotify app."` leaked the wake prefix into automation.
+  5. **Active-app music routing:** After opening Spotify, saying `"Play Arzu"` routed to YouTube in Brave instead of Spotify.
+- **Fixes applied:**
+  - Installed **`ddgs==9.16.3`** (MIT, ₹0, zero API key, native Python 3.14 wheels) as primary backend for both `search_web()` (`online_research.py`) and `resolve_spotify_track_id()` (`automation.py`, verified returning `0wHYuCTWPntEgWiUVED4wB` for `"Aarzu"`).
+  - Added cached `Get-StartApps` lookup (`_get_start_apps`, `_find_installed_start_app`) with exact, prefix/word, and conservative `difflib` fuzzy matching (`cutoff=0.78`) in `automation.py`.
+  - Upgraded Whisper STT from `base.en` (74M) to **`small.en`** (244M, `CUDA/float16`, ~0.6 GB VRAM on RTX 3050 6 GB; pre-downloaded and verified), keeping `base.en` and `tiny` as fallbacks.
+  - Added observed live wake variants (`shoop`, `chub`, `jub`) strictly beside clear `hey`/`hi`/`hello` call words; stripped residual misheard wake lead-ins (`he should`, `here's your`, `hey should`, `hi job`) before command verbs; stripped `"i want you to "`.
+  - Passed `active_app` into `AutomationManager.execute()` from `chat_panel.py` so generic `"play <song>"` routes to Spotify when Spotify is active.
+  - Expanded `_is_online_request()` with `"search about"`, `"search and tell me"`, `"find info on"`, `"tell me about"`, `"who is "`.
+- **Dependencies added:** `ddgs==9.16.3` (`primp==2.1.0`, `lxml==6.2.1`), all free/open-source with Python 3.14 wheels.
+- **Verification:** 154/154 unit tests pass (`17.600s`); live `ddgs` search returned 5/5 real Python framework articles and 5/5 real Spotify track IDs for `"Aarzu"`; `small.en` loaded on CUDA/float16.

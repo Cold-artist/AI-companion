@@ -34,7 +34,9 @@ mss>=10.0,<11.0
 # Pillow: JPEG encoding and optional resizing of captured screens.
 pillow>=10.0,<14.0
 
-# Phase 10 — Online Intelligence (zero-budget, Apache 2.0)
+# Phase 10 — Online Intelligence (zero-budget, MIT/Apache 2.0)
+# ddgs: free web search backend (no API key; replaces broken Bing/DDG HTML scrapes).
+ddgs>=9.0,<10.0
 # playwright: browser automation using the installed Chrome (no browser download needed).
 playwright>=1.50,<2.0
 

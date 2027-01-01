@@ -1968,6 +1968,73 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
             self.assertEqual(brain._ollama_base, "http://127.0.0.1:22434")
             self.assertEqual(brain._pick_model(["qwen2.5:3b", "llama3.2:3b"]), "llama3.2:3b")
 
+    def test_wake_variants_from_live_log(self) -> None:
+        from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
+        for phrase in ("Hey, Shoop!", "Hey Chub", "Hey, Jub.", "Hey Shub!"):
+            self.assertTrue(_phrase_detected(phrase, WAKE_PHRASE, WAKE_PHRASE_ALT), phrase)
+        for bad in ("Hey sup", "Hey ssup", "shoop", "chub"):
+            self.assertFalse(_phrase_detected(bad, WAKE_PHRASE, WAKE_PHRASE_ALT), bad)
+
+    def test_residual_wake_mishearing_and_spotify_routing(self) -> None:
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+
+        mgr = AutomationManager()
+        self.assertEqual(
+            mgr._clean_command("He should close the Spotify app."),
+            "close the Spotify app.",
+        )
+        with patch.object(_auto, "play_on_spotify", return_value="SP") as p_sp:
+            handled, reply = mgr.execute("Now I want you to play Aarzu on Spotify.")
+            self.assertTrue(handled)
+            self.assertEqual(reply, "SP")
+            p_sp.assert_called_once_with("Aarzu")
+
+        with patch.object(_auto, "play_on_spotify", return_value="SP_ACTIVE") as p_sp:
+            handled, reply = mgr.execute("play Aarzu", active_app="spotify")
+            self.assertTrue(handled)
+            self.assertEqual(reply, "SP_ACTIVE")
+            p_sp.assert_called_once_with("Aarzu")
+
+    def test_find_installed_start_app_exact_prefix_fuzzy(self) -> None:
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+
+        fake_apps = {
+            "discord": "com.squirrel.Discord.Discord",
+            "blender 5.3": "BlenderAppID",
+            "claude": "Brave.Claude",
+        }
+        with patch.object(_auto, "_get_start_apps", return_value=fake_apps):
+            self.assertEqual(_auto._find_installed_start_app("discord"), ("discord", "com.squirrel.Discord.Discord"))
+            self.assertEqual(_auto._find_installed_start_app("blender"), ("blender 5.3", "BlenderAppID"))
+            self.assertEqual(_auto._find_installed_start_app("discrd"), ("discord", "com.squirrel.Discord.Discord"))
+            self.assertIsNone(_auto._find_installed_start_app("zzznonexistent"))
+
+    def test_search_web_and_spotify_use_ddgs_primary(self) -> None:
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from companion.modules.online_research import search_web
+        from companion.modules.automation import resolve_spotify_track_id
+
+        class _FakeDDGS:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def text(self, query, max_results=5):
+                if "spotify.com/track" in query:
+                    return [{"title": "Aarzu", "href": "https://open.spotify.com/track/0wHYuCTWPntEgWiUVED4wB"}]
+                return [{"title": "Python Docs", "href": "https://docs.python.org", "body": "Official docs"}]
+
+        with patch.dict(sys.modules, {"ddgs": SimpleNamespace(DDGS=_FakeDDGS)}):
+            res = search_web("python docs", max_results=3)
+            self.assertEqual(len(res), 1)
+            self.assertEqual(res[0]["url"], "https://docs.python.org")
+            self.assertEqual(resolve_spotify_track_id("Aarzu"), "0wHYuCTWPntEgWiUVED4wB")
+
 
 if __name__ == "__main__":
     unittest.main()

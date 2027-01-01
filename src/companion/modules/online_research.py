@@ -233,12 +233,31 @@ def _http_get_text(url: str, timeout: float = REQUEST_TIMEOUT) -> str | None:
 
 def search_web(query: str, max_results: int = 5,
                search_url: str = DEFAULT_SEARCH_URL) -> list[dict]:
-    """Search Bing, falling back to DuckDuckGo HTML. Empty list on error."""
+    """Search via ddgs (free, no API key), falling back to Bing/DDG HTML."""
     results: list[dict] = []
-    bing_url = BING_SEARCH_URL + "?" + urllib.parse.urlencode({"q": query, "count": 10})
-    markup = _http_get_text(bing_url)
-    if markup:
-        results = _parse_bing_html(markup, max_results=max_results)
+    # 1) Primary: ddgs library (handles bot-headers & multiple engines cleanly)
+    try:
+        from ddgs import DDGS
+
+        with DDGS() as ddgs:
+            raw = list(ddgs.text(query, max_results=max_results))
+        for item in raw:
+            url = (item.get("href") or item.get("url") or "").strip()
+            title = (item.get("title") or "").strip()
+            snippet = re.sub(r"\s+", " ", (item.get("body") or item.get("snippet") or "")).strip()
+            if url.startswith("http") and title:
+                results.append({"title": title, "url": url, "snippet": snippet})
+            if len(results) >= max_results:
+                break
+    except Exception as exc:
+        logger.debug("ddgs search failed (%s); falling back to HTML search.", exc)
+
+    # 2) Fallback: Bing HTML, then DuckDuckGo HTML
+    if not results:
+        bing_url = BING_SEARCH_URL + "?" + urllib.parse.urlencode({"q": query, "count": 10})
+        markup = _http_get_text(bing_url)
+        if markup:
+            results = _parse_bing_html(markup, max_results=max_results)
     if not results:
         url = search_url + "?" + urllib.parse.urlencode({"q": query})
         markup = _http_get_text(url)

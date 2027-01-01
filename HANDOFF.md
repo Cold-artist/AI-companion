@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-035 — root-cause revival (Silero VAD wake gate, removed poisoning prompt, automation/routing/config/lifecycle fixes)
-**Next agent starts here:** TD-035 passes **150/150 tests** (including the previously sandbox-failing `test_on_app_changed_fires` and 5 new regression tests). Restart the running GUI so it picks up the TD-035 code, then acceptance-test real microphone `"hey shubh"` wake detection, spoken commands (`"now play ..."`, `"in spotify app play ..."`), and quiet idle logs (no looping Whisper hallucination spam). See `TD-035` in `TECHNICAL_DECISIONS.md` for every root cause found.
+**Last updated:** After TD-036 — real `ddgs` search, Spotify direct track IDs, `Get-StartApps` app discovery, Whisper `small.en` CUDA
+**Next agent starts here:** TD-036 passes **154/154 tests**, live `ddgs` search and Spotify track resolution are verified, and the upgraded companion is running live with `small.en` on CUDA/float16. Ready for user live voice testing (`"Hey Shubh"`, `"open discord"`, `"play Aarzu on Spotify"`, `"search for latest Python frameworks"`).
 
 ---
 
@@ -26,10 +26,10 @@
 ## Current Task and Verification
 
 - **Active phase:** Phase 13 — reliability follow-up.
-- **Last completed task:** TD-035 — full root-cause audit and revival across `voice_engine.py`, `automation.py`, `chat_panel.py`, `ai_brain.py`, `screen_awareness.py`, `online_research.py`, `app.py`, `app_awareness.py`, and `config/default_config.json`.
-- **Current working state:** Code changes pass **150/150** unit tests and `main.py --no-gui`. **Note:** any previously running GUI instance from before TD-035 must be restarted to load the fixed Silero VAD wake loop and command routing.
-- **Files modified for this task:** `src/companion/modules/voice_engine.py`, `src/companion/modules/automation.py`, `src/companion/chat_panel.py`, `src/companion/modules/ai_brain.py`, `src/companion/modules/screen_awareness.py`, `src/companion/modules/online_research.py`, `src/companion/app.py`, `src/companion/modules/app_awareness.py`, `config/default_config.json`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md` (`data/config.json` also synced locally, gitignored). No files created and no new dependencies added.
-- **Testing:** 150/150 unit tests pass (`12.406s`); `main.py --no-gui` passes. Verified `faster_whisper.vad` (Silero VAD) natively on Python 3.14.0 (`[]` on silence and `0.015` noise) and measured live ambient mic RMS (`0.01279`).
+- **Last completed task:** TD-036 — replaced broken Bing/DDG HTML scrapes with `ddgs` for both web search and Spotify track ID lookup; added `Get-StartApps` + fuzzy matching for all installed Windows apps; upgraded Whisper STT to `small.en` (CUDA/float16); fixed active-app Spotify routing and live-log wake/prefix edge cases.
+- **Current working state:** All 154 unit tests pass; upgraded companion is running live with `small.en` CUDA/float16.
+- **Files modified for this task:** `src/companion/modules/online_research.py`, `src/companion/modules/automation.py`, `src/companion/modules/voice_engine.py`, `src/companion/chat_panel.py`, `requirements.txt`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
+- **Testing:** 154/154 unit tests pass (`17.600s`); live `ddgs` web search (5/5 relevant results) and Spotify track ID lookup (`Aarzu` → `0wHYuCTWPntEgWiUVED4wB`) passed; `small.en` CUDA/float16 verified live.
 - **Incomplete work:** Restart the companion GUI with TD-035 and live-test microphone wake detection, quiet idle logs, Spotify playback (public lookup limitation remains), real Windows save-dialog closing, and optional 3D model fidelity upgrade (`data/character_preview.png` is still blocky procedural geometry).
 
 ---
@@ -142,7 +142,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 150 tests (Phases 1-13 + TD-035 revival, all pass)
+├── tests/test_foundation.py                 154 tests (Phases 1-13 + TD-035/036, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 
@@ -189,7 +189,7 @@ AI companion/
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
 2. Continue the active Phase 13 reliability follow-up; get user approval before starting unrelated work.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 150 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 154 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.

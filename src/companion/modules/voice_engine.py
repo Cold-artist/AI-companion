@@ -61,7 +61,8 @@ WAKE_STRIDE_SEC    = 0.45             # how often the window slides
 # NOTE: No initial prompt for wake OR command STT. Prompting with phrase lists
 # like "Hey Shubh." or "Commands: open YouTube..." caused Whisper to hallucinate
 # "Hey Shubh." / "YouTube." / "YouTube open Spotify." on quiet or noisy audio.
-COMMAND_MODEL      = "base.en"        # better English command accuracy than tiny
+COMMAND_MODEL      = "small.en"       # strong English/Indian-English accuracy on RTX 3050 (~0.6 GB VRAM)
+FALLBACK_COMMAND_MODEL = "base.en"
 COMMAND_PROMPT: str | None = None
 
 # Post-wake recording
@@ -169,6 +170,7 @@ def _has_speech(
 _WAKE_WORDS = {
     "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
     "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha", "shoobh",
+    "shoop", "chub", "jub",
 }
 # Only clear call words count before the name. Small words like "a" or "ok"
 # are left out so normal speech cannot trigger the assistant.
@@ -327,12 +329,17 @@ def _looks_like_command(text: str) -> bool:
 
 
 def _strip_hey_prefix(transcript: str) -> str:
-    """Remove leading call-word fillers like "Hey," from a command."""
+    """Remove leading call-word fillers like 'Hey,' or misheard 'He should'."""
     if not transcript:
         return ""
     s = transcript.strip()
     s = re.sub(
         r"^(?:(?:hey|hi|ok|okay|yo)\b[,\s:;!?\-]*|shubh\b[,\s:;!?\-]*|please\b[,\s]*)+",
+        "", s, flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"^(?:he\s+should|here'?s\s+your|hi\s+job|hey\s+should|hey\s+job)\s+"
+        r"(?=(?:open|launch|start|close|exit|quit|play|search|find|tell|what|show|volume|mute|pause|resume|next|previous|take|lock|copy|paste|undo|save|scroll|refresh|remind|create|make|delete|type)\b)",
         "", s, flags=re.IGNORECASE,
     )
     return s.strip()
@@ -504,11 +511,14 @@ class VoiceEngine:
 
             model = None
             used_name = ""
-            # base.en is better with accents and commands. On the GPU it runs
-            # in ~0.05 s per 2 s window, so it also drives wake detection.
+            # small.en is ~3.3x larger than base.en and vastly better on
+            # Indian-English accents and app names (Discord, Task Manager, etc.)
+            # while using only ~0.6 GB VRAM on the RTX 3050 6 GB.
             candidates = [
                 (COMMAND_MODEL, "cuda", "float16"),
+                (FALLBACK_COMMAND_MODEL, "cuda", "float16"),
                 (COMMAND_MODEL, "cpu", "int8"),
+                (FALLBACK_COMMAND_MODEL, "cpu", "int8"),
                 (WHISPER_MODEL_SIZE, "cuda", "float16"),
                 (WHISPER_MODEL_SIZE, "cpu", "int8"),
             ]
