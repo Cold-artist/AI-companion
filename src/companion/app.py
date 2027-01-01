@@ -12,6 +12,7 @@ Phase 4 features implemented here:
 from __future__ import annotations
 
 import logging
+import random
 import sys
 
 from companion import APP_NAME, APP_VERSION
@@ -147,6 +148,85 @@ def _play_listen_chime() -> None:
             pass
 
 
+def _configure_overlay_size(
+    window, width: int, height: int, character_view=None
+) -> None:
+    window.resize(max(90, min(int(width), 200)), max(110, min(int(height), 240)))
+    window.setMinimumSize(90, 110)
+    if character_view is not None:
+        character_view.setMinimumSize(90, 110)
+
+
+class _Wander:
+    """Drift Beats horizontally while keeping it anchored above the taskbar."""
+
+    def __init__(self) -> None:
+        self.x = 0.0
+        self.y = 0.0
+        self.tx = 0.0
+        self.ty = 0.0
+        self.moving = False
+        self.pause = 2.0
+        self.speed = 60.0
+
+    def _bottom_y(self, win) -> float:
+        screen = win.screen()
+        geometry = screen.availableGeometry() if screen is not None else win.geometry()
+        return float(geometry.bottom() - win.height() - 8)
+
+    def pick_target(self, win) -> None:
+        screen = win.screen()
+        geometry = screen.availableGeometry() if screen is not None else win.geometry()
+        left = geometry.left() + 20
+        right = geometry.right() - win.width() - 20
+        if right <= left:
+            right = left + 1
+        self.tx = float(random.randint(left, right))
+        self.ty = self._bottom_y(win)
+
+    def tick(self, win, root, *, dragging: bool, active: bool) -> None:
+        if root is None or not win.isVisible():
+            return
+        if dragging:
+            if self.moving:
+                self.moving = False
+                root.setProperty("animationState", "idle")
+            return
+
+        bottom_y = self._bottom_y(win)
+        if abs(win.y() - bottom_y) > 1:
+            win.move(win.x(), int(bottom_y))
+
+        if active:
+            if self.moving:
+                self.moving = False
+                root.setProperty("animationState", "idle")
+            return
+
+        if not self.moving:
+            self.pause -= 0.033
+            if self.pause <= 0.0:
+                self.x = float(win.x())
+                self.y = float(win.y())
+                self.pick_target(win)
+                if abs(self.tx - self.x) < 8:
+                    self.pause = random.uniform(3.0, 6.0)
+                    return
+                self.moving = True
+            return
+
+        dx = self.tx - self.x
+        distance = abs(dx)
+        step = self.speed * 0.033
+        if distance <= max(step, 2.0):
+            win.move(int(round(self.tx)), int(round(self.ty)))
+            self.moving = False
+            self.pause = random.uniform(3.0, 7.0)
+            return
+        self.x += (dx / distance) * step
+        win.move(int(round(self.x)), int(round(self.ty)))
+
+
 # ---------------------------------------------------------------------------
 # Main GUI entry point
 # ---------------------------------------------------------------------------
@@ -203,11 +283,9 @@ def run_gui(
             self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
             self.setStyleSheet("QMainWindow { background: transparent; }")
             # Small size for Beats — 110×130 px default
-            self.resize(
-                max(90, min(int(config.get("window.width", 110)), 200)),
-                max(110, min(int(config.get("window.height", 130)), 240)),
+            _configure_overlay_size(
+                self, config.get("window.width", 110), config.get("window.height", 130)
             )
-            self.setMinimumSize(90, 110)
 
             # Position: bottom-centre by default; restore saved pos if available
             saved_x = config.get("window.x")
@@ -226,7 +304,7 @@ def run_gui(
                     geo = scr.availableGeometry()
                     self.move(
                         geo.center().x() - self.width() // 2,
-                        geo.bottom() - self.height() - 32,
+                        geo.bottom() - self.height() - 8,
                     )
 
             # --- Central widget & layout ---------------------------------
@@ -238,7 +316,12 @@ def run_gui(
             layout.setSpacing(0)
 
             self.character_view = create_character_view()
-            self.character_view.setMinimumSize(180, 240)
+            _configure_overlay_size(
+                self,
+                config.get("window.width", 110),
+                config.get("window.height", 130),
+                self.character_view,
+            )
             self.character_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.character_view.setClearColor(QColor(0, 0, 0, 0))
             layout.addWidget(self.character_view)
@@ -257,7 +340,7 @@ def run_gui(
                 logger.warning("3D character model is missing: %s", MODEL_PATH)
             self.character_view.statusChanged.connect(
                 lambda: logger.info(
-                    "Qt Quick 3D scene status: %s", self.character_view.status().name
+                "Character view status: %s", self.character_view.status().name
                 )
             )
             self.character_view.setContextMenuPolicy(
@@ -679,81 +762,18 @@ def run_gui(
         gaze_timer.timeout.connect(_update_gaze)
         gaze_timer.start(120)
 
-        # Desktop wander: the whole 3D character walks around the desktop
-        # (left, right, up, down) while the walk cycle plays. Paused while the
-        # user drags it or while it is listening / speaking.
-        import random
-
-        class _Wander:
-            """Drifts Beats slowly left/right along the bottom of the screen."""
-            def __init__(self) -> None:
-                self.x = 0.0
-                self.y = 0.0
-                self.tx = 0.0
-                self.ty = 0.0
-                self.moving = False
-                self.pause = 2.0          # seconds before first drift
-                self.speed = 60.0         # px/s — slow, gentle drift
-
-            def _bottom_y(self, win) -> float:
-                """Y coordinate that places Beats just above the taskbar."""
-                scr = win.screen()
-                geo = scr.availableGeometry() if scr is not None else win.geometry()
-                return float(geo.bottom() - win.height() - 8)
-
-            def pick_target(self, win) -> None:
-                scr = win.screen()
-                geo = scr.availableGeometry() if scr is not None else win.geometry()
-                margin = 20
-                left  = geo.left() + margin
-                right = geo.right() - win.width() - margin
-                if right <= left:
-                    right = left + 1
-                # Only drift horizontally — stay at the bottom
-                self.tx = float(random.randint(left, right))
-                self.ty = self._bottom_y(win)
-
-            def tick(self, win, root) -> None:
-                if root is None or not win.isVisible():
-                    return
-                # Pause while user is dragging or companion is active
-                if window.character_view.dragging or ui_state["value"] in ("listening", "talking"):
-                    if self.moving:
-                        self.moving = False
-                        root.setProperty("animationState", "idle")
-                    return
-
-                # Always keep Y pinned to bottom even if screen resized
-                bottom_y = self._bottom_y(win)
-                if abs(win.y() - bottom_y) > 4:
-                    win.move(win.x(), int(bottom_y))
-
-                if not self.moving:
-                    self.pause -= 0.033
-                    if self.pause <= 0.0:
-                        self.x = float(win.x())
-                        self.y = float(win.y())
-                        self.pick_target(win)
-                        if abs(self.tx - self.x) < 8:
-                            self.pause = random.uniform(3.0, 6.0)
-                            return
-                        self.moving = True
-                    return
-
-                dx = self.tx - self.x
-                dist = abs(dx)
-                step = self.speed * 0.033
-                if dist <= max(step, 2.0):
-                    win.move(int(round(self.tx)), int(round(self.ty)))
-                    self.moving = False
-                    self.pause = random.uniform(3.0, 7.0)
-                    return
-                self.x += (dx / dist) * step
-                win.move(int(round(self.x)), int(round(self.ty)))
-
+        # Drift horizontally along the bottom; listening/speaking only pauses
+        # the drift, not the bottom-edge anchor.
         wander = _Wander()
         wander_timer = QTimer(window)
-        wander_timer.timeout.connect(lambda: wander.tick(window, window.character_view.rootObject()))
+        wander_timer.timeout.connect(
+            lambda: wander.tick(
+                window,
+                window.character_view.rootObject(),
+                dragging=window.character_view.dragging,
+                active=ui_state["value"] in ("listening", "talking"),
+            )
+        )
         wander_timer.start(33)
 
         # Add "Open chat" to tray menu (insert before the separator before Exit)

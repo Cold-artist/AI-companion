@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-036 — real `ddgs` search, Spotify direct track IDs, `Get-StartApps` app discovery, Whisper `small.en` CUDA
-**Next agent starts here:** TD-036 passes **154/154 tests**, live `ddgs` search and Spotify track resolution are verified, and the upgraded companion is running live with `small.en` on CUDA/float16. Ready for user live voice testing (`"Hey Shubh"`, `"open discord"`, `"play Aarzu on Spotify"`, `"search for latest Python frameworks"`).
+**Last updated:** After TD-037 — compact Beats overlay, persistent bottom anchoring, and visible tentacle sway
+**Next agent starts here:** The current user-directed Beats octopus uses a **110×130** overlay; the child view now fits its parent, the bottom anchor remains active while listening/speaking, and tentacles sway visibly. **157/157 tests pass.** The normal app has been launched and its Windows overlay remained visible at 110×130, 9 px above the work-area bottom, after more than 20 seconds.
 
 ---
 
@@ -26,11 +26,11 @@
 ## Current Task and Verification
 
 - **Active phase:** Phase 13 — reliability follow-up.
-- **Last completed task:** TD-036 — replaced broken Bing/DDG HTML scrapes with `ddgs` for both web search and Spotify track ID lookup; added `Get-StartApps` + fuzzy matching for all installed Windows apps; upgraded Whisper STT to `small.en` (CUDA/float16); fixed active-app Spotify routing and live-log wake/prefix edge cases.
-- **Current working state:** All 154 unit tests pass; upgraded companion is running live with `small.en` CUDA/float16.
-- **Files modified for this task:** `src/companion/modules/online_research.py`, `src/companion/modules/automation.py`, `src/companion/modules/voice_engine.py`, `src/companion/chat_panel.py`, `requirements.txt`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
-- **Testing:** 154/154 unit tests pass (`17.600s`); live `ddgs` web search (5/5 relevant results) and Spotify track ID lookup (`Aarzu` → `0wHYuCTWPntEgWiUVED4wB`) passed; `small.en` CUDA/float16 verified live.
-- **Incomplete work:** Restart the companion GUI with TD-035 and live-test microphone wake detection, quiet idle logs, Spotify playback (public lookup limitation remains), real Windows save-dialog closing, and optional 3D model fidelity upgrade (`data/character_preview.png` is still blocky procedural geometry).
+- **Last completed task:** TD-037 — corrected the overlay/child size mismatch, pinned Beats near the taskbar during active states, strengthened tentacle sway, and added GUI regressions.
+- **Current working state:** All 157 unit tests pass. The normal app process remains running; its visible overlay window measured 110×130 with a 9 px bottom gap, and the current startup log has no `rootObject` exception. The smoke process required manual stop after its window closed because tray-mode event-loop policy prevents automatic application exit.
+- **Files modified for this task:** `src/companion/app.py`, `src/companion/character_view.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
+- **Testing:** 157/157 unit tests pass; `py_compile` and `git diff --check` pass; rendered 110×130 frame shows 741 changed pixels during the animated tentacle frame (previous ±5° sway rendered 489); live Windows inspection confirmed a visible 110×130 overlay 9 px above the work-area bottom after more than 20 seconds.
+- **Incomplete work:** Sustained visual/desktop acceptance of the companion and live microphone wake detection remain pending; Spotify playback and real Windows save-dialog behavior are also still unverified.
 
 ---
 
@@ -43,9 +43,9 @@
 - **Friendly replies, any app/folder, open+play, strict wake (TD-028)** — browser opens reply "Opened YouTube." instead of the URL. Spoken tails like "app in my laptop" are stripped; direct paths, user folders, folder names and file names all open from "open X"; replies use names, not paths. "open spotify and play <song>" opens Spotify with the song searched; "play <song>" plays the first YouTube video. Wake is strict "hey shubh" again (sup/ssup/shup removed). 131/131 tests pass.
 - **Screen, apps, wake and follow-up fixes (TD-027)** — "what am I doing / what did I open / what is going on / can you see my screen" routes to local vision and names the active app + window title. Repeated commands ("open up the Notepad open the Notepad") collapse to one; "open file manager" no longer opens a random file; WhatsApp/Spotify prefer the desktop app then the web; "play music" opens YouTube Music, "play X on spotify" opens Spotify search, "play X" opens YouTube search. More apps added plus Start Menu lookup. Wake-window noise is ignored unless it looks like a command. Follow-up behavior was later narrowed in TD-031 to one follow-up after an explicit voice request. AI gives fuller answers without "want to know more?" teasers. 126/126 tests pass.
 
-The GUI has launched successfully in prior live checks; this task verifies startup, not every listed interactive feature:
+Current user-directed desktop character is **Beats**, the octopus design created with another agent. This intentionally supersedes the old 3D human renderer for the visible overlay; the PRD's original 3D-character requirement remains unchanged. The visible character is a compact QPainter/SVG widget:
 
-- **3D character** on the desktop — transparent overlay, always-on-top, draggable, resizable corner grip, 260×300 default, walks around the desktop (left/right/up/down) with a walk cycle, turns toward the cursor.
+- **Beats character** — transparent overlay, always-on-top, draggable, resizable corner grip, 110×130 default, gently floats and sways its tentacles, stays 8 px above the taskbar (except while being dragged), and drifts horizontally while idle.
 - **System tray** — hide/show, open chat, exit.
 - **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, **Open application**, **Search files**, hide, exit.
 - **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
@@ -53,7 +53,7 @@ The GUI has launched successfully in prior live checks; this task verifies start
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
-- **Character v3 + fixes (TD-020)** — reference-matched character with both arms resting naturally (no waving hand, no stool), 94 Balsam meshes, scale 0.68, only idle/walking/listening/talking states (no sitting/sleeping/waking). Overlay window wanders across the desktop in 3D; mouse-gaze kept. Voice fixed: CPU Whisper fallback, 4 s wake windows with prompt gate, phonetic matching for "hey shubh" variants, one-breath commands, wake-prefix stripping, working VAD-free transcription. Automation opens sites ("open up my youtube"). Online search uses Bing (DuckDuckGo returned 403) and adds job-board links for job requests. 117/117 tests pass.
+- **Legacy human character (TD-020)** — historical 3D model and animation implementation; superseded in the visible overlay by the user-directed Beats octopus. Its old 260×300 sizing and desktop-walking description no longer describe the current character.
 - **Companion behaviour fixes (TD-021)** — chat window no longer auto-opens on wake/transcript/reply (only from tray or right-click menu). Behaviour/reminder notices are silent bubbles; no random speech. The only unprompted line is the one-time startup greeting "Hello, what can I do for you today?". Voice wake loop now drains queued audio and waits for a short post-speech cooldown, so it does not re-read its own trigger or TTS echo (fixes repeated words/commands). Listening shows a pulsing aura around the character and plays a short two-tone chime. Automation handles more commands: open folders, open files by name, YouTube/Google searches and "play X on youtube", volume/media keys, screenshot, show desktop, lock, copy/paste/undo/save, tab/window shortcuts, time/date, plus filler stripping ("can you ... for me please"). 117/117 tests pass.
 - **Wake word restores hidden companion (TD-022)** — if the companion is hidden to the tray (right-click > Hide companion, tray > Hide companion, or close) or minimized, saying "hey shubh" shows and raises it again. Voice keeps running while hidden. "Exit companion" fully quits the app, so voice is off until the app is started again. Fixed missing `listening_ended` bridge signal that crashed `ChatPanel` construction on launch; app relaunched and running.
 - **Voice gate fix (TD-026)** — wake loop no longer drops quiet/medium speech; only RMS < 0.004 is skipped. Live log confirms transcripts are produced; every wake transcript, mic level (30 s) and no-audio warning are logged. Strict wake matcher kept, plus "Hey, Sup!"/"Payshub" variants. Real-mic wake check pending.
@@ -103,11 +103,12 @@ The GUI has launched successfully in prior live checks; this task verifies start
 ## Exact Next Task
 
 Continue Phase 13 reliability work:
-1. Verify wake-word capture with the user's real microphone and inspect the newly logged transcript/segment scores.
-2. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
-3. Verify the graceful app-close request on a harmless real window and confirm an unsaved document's save prompt is preserved.
+1. Get desktop acceptance that the Beats octopus is fully visible at the requested compact size and remains near the bottom during listening and speaking.
+2. Verify wake-word capture with the user's real microphone and inspect the logged transcript/segment scores.
+3. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
+4. Verify the graceful app-close request on a harmless real window and confirm an unsaved document's save prompt is preserved.
 
-Do not report real-microphone activation, Spotify playback, or safe unsaved-work handling as verified until each is tested.
+Do not report visual acceptance, real-microphone activation, Spotify playback, or safe unsaved-work handling as verified until each is tested. The GUI smoke window closes as intended, but the process does not exit because tray mode disables quit-on-last-window.
 
 ---
 
@@ -126,7 +127,7 @@ AI companion/
 ├── assets/character/...                     3D model + reference
 ├── src/companion/
 │   ├── app.py                               Main window, tray, Phase 4-13 wiring + polish
-│   ├── character_view.py                    Qt Quick 3D widget + drag
+│   ├── character_view.py                    QPainter/SVG Beats renderer + animation/drag
 │   ├── chat_panel.py                        Chat UI (mic, TTS, screen, online)
 │   ├── memory_panel.py                      Memory viewer dialog
 │   ├── config.py                            Config load/save/merge
@@ -189,7 +190,7 @@ AI companion/
 1. Read `PRD.md`, `AGENT_INSTRUCTIONS.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before writing any code.
 2. Continue the active Phase 13 reliability follow-up; get user approval before starting unrelated work.
 3. Check new dependency wheels for Python 3.14 before installing.
-4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 154 must still pass.
+4. Run `& '.\.venv\Scripts\python.exe' -m unittest discover -s tests -v` before and after every change. All 157 must still pass.
 5. Never commit `data/`, `logs/`, `*.db`, `*.sqlite`, API keys, or screenshots.
 6. Update `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, and `USER_PROMPTS.md` before finishing any task.
 7. Commit with explicit paths — never `git add .`.
@@ -201,11 +202,10 @@ AI companion/
 
 | Issue | Severity | Notes |
 |---|---|---|
-| Balsam component has visual-scale/geometry defect | Low | Fix in Phase 13. |
-| Phase 3 model is low-poly procedural | Low | Not an exact likeness. |
+| Visible Beats character is not 3D | Known PRD deviation | User explicitly chose the new octopus design; do not revert it without approval. |
 | Piper TTS voice model downloads on first TTS use | Info | ~65 MB to `data/piper_models/`. |
 | Whisper `tiny` model downloads on first STT use | Info | ~75 MB to HuggingFace cache. |
-| Full GUI smoke test stalls headlessly | Info | Qt Quick 3D needs real GPU display. `--no-gui` works. |
+| GUI smoke mode does not exit after closing its test window | Info | `setQuitOnLastWindowClosed(False)` is required for tray operation; smoke logs startup/close but the process needs explicit termination. |
 | No memory management UI | Low | Phase 12 or chat panel addition. |
 | moondream sometimes returns empty text | Info | Module retries once with simpler prompt. |
 | DDG HTML parsing can break on markup changes | Info | Config allows another search URL. |

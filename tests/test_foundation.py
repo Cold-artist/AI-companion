@@ -205,6 +205,120 @@ class TestPhase4SmokeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr or result.stdout)
 
 
+class TestBeatsOverlayPolish(unittest.TestCase):
+    def setUp(self) -> None:
+        import os
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication(sys.argv)
+        self.app.setQuitOnLastWindowClosed(False)
+
+    def test_overlay_and_character_fit_configured_small_size(self) -> None:
+        from PySide6.QtWidgets import QMainWindow, QVBoxLayout, QWidget
+        from companion.app import _configure_overlay_size
+        from companion.character_view import create_character_view
+
+        window = QMainWindow()
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        character_view = create_character_view()
+        layout.addWidget(character_view)
+        window.setCentralWidget(central)
+
+        _configure_overlay_size(window, 110, 130, character_view)
+        window.show()
+        self.app.processEvents()
+
+        self.assertEqual((window.width(), window.height()), (110, 130))
+        self.assertEqual((character_view.width(), character_view.height()), (110, 130))
+        window.close()
+        character_view._tick_timer.stop()
+        character_view._blink_timer.stop()
+        character_view._float_group.stop()
+
+    def test_wander_stays_at_bottom_while_listening_but_not_while_dragging(self) -> None:
+        from PySide6.QtCore import QRect
+        from companion.app import _Wander
+
+        class _Screen:
+            def availableGeometry(self):
+                return QRect(0, 0, 800, 600)
+
+        class _Window:
+            def __init__(self):
+                self._x = 100
+                self._y = 200
+
+            def screen(self):
+                return _Screen()
+
+            def geometry(self):
+                return QRect(self._x, self._y, 110, 130)
+
+            def width(self):
+                return 110
+
+            def height(self):
+                return 130
+
+            def x(self):
+                return self._x
+
+            def y(self):
+                return self._y
+
+            def isVisible(self):
+                return True
+
+            def move(self, x, y):
+                self._x, self._y = x, y
+
+        class _Root:
+            def setProperty(self, _name, _value):
+                pass
+
+        window = _Window()
+        wander = _Wander()
+        wander.tick(window, _Root(), dragging=False, active=True)
+        self.assertEqual((window.x(), window.y()), (100, 461))
+
+        window.move(100, 200)
+        wander.tick(window, _Root(), dragging=True, active=True)
+        self.assertEqual((window.x(), window.y()), (100, 200))
+
+    def test_tentacle_sway_is_visible_at_small_character_size(self) -> None:
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QImage, QPainter
+        from companion.character_view import create_character_view
+
+        character_view = create_character_view()
+        character_view.resize(110, 130)
+
+        def render():
+            image = QImage(110, 130, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(0)
+            painter = QPainter(image)
+            character_view.render(painter, QPoint(0, 0))
+            painter.end()
+            return image
+
+        character_view._leg_angles = [0.0] * 5
+        still_frame = render()
+        character_view._t = 2.4 / 4 - 0.033
+        character_view._tick()
+        moving_frame = render()
+        changed_pixels = sum(
+            still_frame.pixel(x, y) != moving_frame.pixel(x, y)
+            for y in range(130)
+            for x in range(110)
+        )
+        self.assertGreaterEqual(changed_pixels, 650)
+        character_view._tick_timer.stop()
+        character_view._blink_timer.stop()
+        character_view._float_group.stop()
+
+
 class TestPhase5AiBrain(unittest.TestCase):
     """Unit tests for the AI Brain module (no Ollama required)."""
 

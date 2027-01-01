@@ -254,7 +254,7 @@ class BeatsCharacterView(QWidget):
             period = self._leg_speeds[i]
             self._leg_angles[i] = math.sin(
                 2 * math.pi * self._t / period + self._leg_phases[i]
-            ) * 5.0    # ±5 degrees sway
+            ) * 12.0
         self.update()
 
     # ------------------------------------------------------------------
@@ -444,7 +444,7 @@ class BeatsCharacterView(QWidget):
             return
         geo = scr.availableGeometry()
         tx = geo.right()  - win.width()  - 24
-        ty = geo.bottom() - win.height() - 32
+        ty = geo.bottom() - win.height() - 8
         _animate_window(win, tx, ty)
 
     # ------------------------------------------------------------------

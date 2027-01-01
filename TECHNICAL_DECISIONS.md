@@ -422,3 +422,17 @@ Permanent record of architectural decisions, environment findings, dependencies,
   - Expanded `_is_online_request()` with `"search about"`, `"search and tell me"`, `"find info on"`, `"tell me about"`, `"who is "`.
 - **Dependencies added:** `ddgs==9.16.3` (`primp==2.1.0`, `lxml==6.2.1`), all free/open-source with Python 3.14 wheels.
 - **Verification:** 154/154 unit tests pass (`17.600s`); live `ddgs` search returned 5/5 real Python framework articles and 5/5 real Spotify track IDs for `"Aarzu"`; `small.en` loaded on CUDA/float16.
+
+---
+
+## TD-037 — Compact Beats Overlay, Bottom Anchor, and Visible Tentacle Motion
+- **Date:** 2027-01-01
+- **Evidence:** The saved/default overlay size was 110×130, but `BeatsCharacterView` had a 180×240 minimum. A Qt offscreen probe confirmed the top-level window stayed 110×130 while its child remained 180×240, clipping the character. The existing `±5°` sway changed 489 pixels in a 110×130 render; the new animation changes 741 pixels at a representative phase.
+- **Decision and changes:**
+  - Keep the configured 110×130 default and apply a matching 90×110 minimum to both the overlay and character child so the view fits instead of clipping.
+  - Place the initial and double-click return position 8 px above the available screen bottom.
+  - Pin vertical position before the listening/speaking pause, so voice activity stops horizontal drifting but does not pull Beats away from the bottom. Manual dragging remains temporarily exempt.
+  - Increase the five tentacles' sinusoidal sway from ±5° to ±12°.
+  - Make the startup status log renderer-neutral; the visible character is the user-directed QPainter/SVG Beats design, not Qt Quick 3D.
+- **Verification:** 157/157 tests pass. Added regressions for actual 110×130 parent/child widget geometry, bottom anchoring while active (and no pinning mid-drag), and rendered pixel change from tentacle motion. Python compilation and `git diff --check` pass. A normal GUI run remained visible after more than 20 seconds; Windows reported a 110×130 visible window 9 px above the work-area bottom. GUI smoke startup logs `110x130`; its test window closes but the process remains because tray operation disables `quitOnLastWindowClosed`.
+- **Limitations:** Sustained visual acceptance on the user's desktop is pending. The prior `rootObject` exceptions are absent from the current smoke run; that does not itself establish the cause of any future disappearance.
