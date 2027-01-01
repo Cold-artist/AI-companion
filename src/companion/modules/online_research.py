@@ -356,9 +356,11 @@ def browser_search(query: str, headless: bool = False) -> dict:
 # Local LLM summarisation
 # ---------------------------------------------------------------------------
 
-def _select_chat_model() -> str | None:
+def _select_chat_model(ollama_base: str = OLLAMA_BASE) -> str | None:
     try:
-        req = urllib.request.Request(OLLAMA_TAGS_URL, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(
+            f"{ollama_base.rstrip('/')}/api/tags", headers={"User-Agent": USER_AGENT}
+        )
         with urllib.request.urlopen(req, timeout=CONNECT_TIMEOUT) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         names = [m.get("name", "") for m in data.get("models", [])]
@@ -375,7 +377,9 @@ def _select_chat_model() -> str | None:
     return None
 
 
-def summarise_with_sources(query: str, results: list[dict]) -> str:
+def summarise_with_sources(
+    query: str, results: list[dict], *, ollama_base: str = OLLAMA_BASE
+) -> str:
     """Use the local chat model to summarise search results with sources.
 
     Falls back to a plain snippet summary if Ollama is unavailable.
@@ -395,7 +399,7 @@ def summarise_with_sources(query: str, results: list[dict]) -> str:
         )
     )
 
-    model = _select_chat_model()
+    model = _select_chat_model() if ollama_base == OLLAMA_BASE else _select_chat_model(ollama_base)
     if not model:
         return fallback
 
@@ -420,7 +424,7 @@ def summarise_with_sources(query: str, results: list[dict]) -> str:
     }
     try:
         req = urllib.request.Request(
-            OLLAMA_CHAT_URL,
+            f"{ollama_base.rstrip('/')}/api/chat",
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -440,10 +444,7 @@ def summarise_with_sources(query: str, results: list[dict]) -> str:
             f"[{i}] {item['title']} — {item['url']}"
             for i, item in enumerate(results, 1)
         )
-        if "[1]" not in answer:
-            answer += f"\n\nSources:\n{refs}"
-        else:
-            answer += f"\n\nSources:\n{refs}"
+        answer += f"\n\nSources:\n{refs}"
     return answer
 
 
@@ -467,6 +468,11 @@ class OnlineResearcher:
             config.get("online.search_engine_url", DEFAULT_SEARCH_URL)
         ) if config else DEFAULT_SEARCH_URL
         self._timeout = float(config.get("online.timeout_sec", 15)) if config else 15.0
+        self._ollama_base = (
+            str(config.get("ai.ollama_base", OLLAMA_BASE)).rstrip("/")
+            if config is not None
+            else OLLAMA_BASE
+        )
         self._enabled = bool(config.get("online.enabled", True)) if config else True
         self._browser_enabled = bool(
             config.get("online.browser_automation", True)
@@ -588,7 +594,7 @@ class OnlineResearcher:
                         (item.get("snippet", "") + "\n" + page_text).strip()
                     )[:1800]
 
-            answer = summarise_with_sources(query, results)
+            answer = summarise_with_sources(query, results, ollama_base=self._ollama_base)
             if callback:
                 callback(answer, None)
         except Exception as exc:

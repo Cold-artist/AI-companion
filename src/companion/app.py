@@ -82,8 +82,9 @@ def _set_autostart(enabled: bool, logger: logging.Logger) -> None:
             winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE,
         )
         if enabled:
-            # Point to the venv Python and main.py so it launches correctly
-            python_exe = str(PROJECT_ROOT / ".venv" / "Scripts" / "python.exe")
+            # Prefer pythonw.exe so auto-start does not open a console window
+            pythonw_exe = PROJECT_ROOT / ".venv" / "Scripts" / "pythonw.exe"
+            python_exe = str(pythonw_exe if pythonw_exe.is_file() else PROJECT_ROOT / ".venv" / "Scripts" / "python.exe")
             main_script = str(PROJECT_ROOT / "main.py")
             value = f'"{python_exe}" "{main_script}"'
             winreg.SetValueEx(key, _APP_REG_NAME, 0, winreg.REG_SZ, value)
@@ -596,14 +597,17 @@ def run_gui(
         chat.listening_started.connect(_play_listen_chime)
 
         # Saying the wake word brings the companion back if it was hidden.
+        # Do NOT steal keyboard focus if it is already visible.
         def _show_on_wake() -> None:
             if window.isMinimized():
                 window.showNormal()
+                window.raise_()
             elif not window.isVisible():
                 window.show()
+                window.raise_()
                 logger.info("Companion shown by wake word.")
-            window.raise_()
-            window.activateWindow()
+            else:
+                window.raise_()
 
         chat.listening_started.connect(_show_on_wake)
 
@@ -682,7 +686,7 @@ def run_gui(
                 self.ty = float(random.randint(geo.top(), geo.bottom() - h)) if geo.bottom() - h > geo.top() else float(geo.top())
 
             def tick(self, win, root) -> None:
-                if root is None:
+                if root is None or not win.isVisible():
                     return
                 if window.character_view.dragging or ui_state["value"] in ("listening", "talking"):
                     if self.moving:

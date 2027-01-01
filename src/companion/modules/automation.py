@@ -510,6 +510,13 @@ def open_app(name: str) -> str:
             subprocess.Popen([found], close_fds=True)
             return f"Opened {name}."
 
+    # Not in the short list: handle Microsoft Store Spotify via its URI.
+    if key == "spotify" and _spotify_installed():
+        try:
+            os.startfile("spotify:")  # type: ignore[attr-defined]
+            return f"Opened {name}."
+        except OSError:
+            pass
     # Not in the short list: look up installed apps by name.
     reg_path = _app_path_from_registry(key)
     if reg_path:
@@ -1116,22 +1123,9 @@ class AutomationManager:
     def _clean_command(raw: str) -> str:
         """Strip polite fillers, wake leftovers, and repeated command phrases."""
         s = raw.strip()
-        # Whisper sometimes repeats the command in one sentence:
-        # "open up the Notepad open the Notepad open Notepad". Keep the first.
-        _verbs = (
-            "open", "launch", "start", "play", "watch", "search", "find",
-            "close", "show", "type", "create", "make", "delete", "set",
-        )
-        tokens = s.split()
-        if tokens and tokens[0].lower() in _verbs:
-            first = tokens[0].lower()
-            for i in range(1, len(tokens)):
-                if tokens[i].lower().strip(".,!?") == first:
-                    s = " ".join(tokens[:i])
-                    break
         # Strip leading fillers even when followed by punctuation: "Hey, ..."
         s = re.sub(
-            r"^(?:(?:hey|hi|ok|okay|yo|let'?s)\b[,\s:;!?\-]*|shubh(?:a|am)?\b[,\s:;!?\-]*|please\b[,\s]*)+",
+            r"^(?:(?:hey|hi|ok|okay|yo|let'?s|now|just|actually|so)\b[,\s:;!?\-]*|shubh(?:a|am)?\b[,\s:;!?\-]*|please\b[,\s]*)+",
             "", s, flags=re.IGNORECASE,
         )
         s = re.sub(
@@ -1143,6 +1137,27 @@ class AutomationManager:
             if cleaned == s:
                 break
             s = cleaned
+        # Whisper occasionally repeats a short command clause in one sentence:
+        # "open notepad open notepad". Collapse repeated verb-led clauses only
+        # when the second clause repeats the exact same verb + next word
+        # (so "open the open source folder" is NOT truncated).
+        _verbs = (
+            "open", "launch", "start", "play", "watch", "search", "find",
+            "close", "show", "type", "create", "make", "delete", "set",
+        )
+        tokens = s.split()
+        if len(tokens) >= 4 and tokens[0].lower() in _verbs:
+            first_verb = tokens[0].lower()
+            _skip = ("up", "the", "a", "an", "my")
+            def _norm_tok(tok: str) -> str:
+                return re.sub(r"[^a-z0-9]", "", tok.lower())
+            first_key = [t for t in (_norm_tok(x) for x in tokens[:4]) if t and t not in _skip][:2]
+            for i in range(2, len(tokens)):
+                if _norm_tok(tokens[i]) == first_verb:
+                    tail_key = [t for t in (_norm_tok(x) for x in tokens[i:i + 4]) if t and t not in _skip][:2]
+                    if len(first_key) == 2 and first_key == tail_key:
+                        s = " ".join(tokens[:i])
+                        break
         return s.strip()
 
     def execute(self, text: str) -> tuple[bool, str]:
@@ -1239,6 +1254,15 @@ class AutomationManager:
 
             # YouTube / Google search and playback
             m = re.match(
+                r"^(?:in|on)\s+spotify(?:\s+app)?\s+(?:play|put\s+on|listen\s+to)\s+(.+)$",
+                raw, re.IGNORECASE,
+            )
+            if m:
+                q = m.group(1).strip()
+                if not _is_unspecified_track_query(q):
+                    q = re.sub(r"^(?:the|a)\s+(?:song|track|music)\s+", "", q, flags=re.IGNORECASE).strip() or q
+                return True, play_on_spotify(q)
+            m = re.match(
                 r"^(?:search|find|look\s+up)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+)$",
                 raw, re.IGNORECASE,
             )
@@ -1247,18 +1271,27 @@ class AutomationManager:
                 return True, self._reply(("open_url", url))
             m = re.match(r"^(?:play|watch)\s+(.+?)\s+(?:on|in)\s+youtube$", raw, re.IGNORECASE)
             if m:
-                return True, play_youtube(m.group(1))
+                q = m.group(1).strip()
+                if not _is_unspecified_track_query(q):
+                    q = re.sub(r"^(?:the|a)\s+(?:song|track|music|video)\s+", "", q, flags=re.IGNORECASE).strip() or q
+                return True, play_youtube(q)
             m = re.match(
-                r"^(?:play|put\s+on|listen\s+to)\s+(.+?)\s+(?:on|in|with)\s+spotify$",
+                r"^(?:play|put\s+on|listen\s+to)\s+(.+?)\s+(?:on|in|with|to)\s+spotify$",
                 raw, re.IGNORECASE,
             )
             if m:
-                return True, play_on_spotify(m.group(1))
+                q = m.group(1).strip()
+                if not _is_unspecified_track_query(q):
+                    q = re.sub(r"^(?:the|a)\s+(?:song|track|music)\s+", "", q, flags=re.IGNORECASE).strip() or q
+                return True, play_on_spotify(q)
             if re.match(r"^(?:play|play some|start)\s+(?:music|songs?|my music)\??$", raw, re.IGNORECASE):
                 return True, self._reply(("open_url", "https://music.youtube.com"))
             m = re.match(r"^(?:play|put\s+on|listen\s+to)\s+(.+)$", raw, re.IGNORECASE)
             if m:
-                return True, play_youtube(m.group(1))
+                q = m.group(1).strip()
+                if not _is_unspecified_track_query(q):
+                    q = re.sub(r"^(?:the|a)\s+(?:song|track|music|video)\s+", "", q, flags=re.IGNORECASE).strip() or q
+                return True, play_youtube(q)
             m = re.match(r"^(?:search\s+google\s+for|google|search\s+on\s+google\s+for)\s+(.+)$", raw, re.IGNORECASE)
             if m:
                 url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(m.group(1))
@@ -1451,11 +1484,8 @@ class AutomationManager:
                     folder = _resolve_folder_by_name(_strip_spoken_target(str(arg)))
                     if folder is not None:
                         return open_folder(folder)
-                    # A file name in Desktop / Documents / Downloads / Pictures
-                    results = search_files(str(arg), roots=self._roots, max_results=1)
-                    if results:
-                        os.startfile(results[0])  # type: ignore[attr-defined]
-                        return f"Opened {Path(results[0]).name}."
+                    # Do NOT execute random files on a misspelled/unknown app name.
+                    # Explicit file opens go through "open file <name>".
                     raise
             if name == "open_file":
                 results = search_files(arg, roots=self._roots, max_results=1)

@@ -56,24 +56,20 @@ DTYPE              = "int16"
 # Wake-word detection
 WAKE_PHRASE        = "hey shubh"      # primary trigger phrase
 WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
-WAKE_WINDOW_SEC    = 2.0              # audio window fed to Whisper for detection
-WAKE_STRIDE_SEC    = 0.35             # how often the window slides
-# NOTE: no initial prompt for wake windows. A prompt like "Hey Shubh." makes
-# Whisper output that exact text on silence or noise, which caused endless
-# false wake-ups.
+WAKE_WINDOW_SEC    = 3.0              # audio window fed to Whisper for detection
+WAKE_STRIDE_SEC    = 0.45             # how often the window slides
+# NOTE: No initial prompt for wake OR command STT. Prompting with phrase lists
+# like "Hey Shubh." or "Commands: open YouTube..." caused Whisper to hallucinate
+# "Hey Shubh." / "YouTube." / "YouTube open Spotify." on quiet or noisy audio.
 COMMAND_MODEL      = "base.en"        # better English command accuracy than tiny
-COMMAND_PROMPT     = (
-    "Commands: open YouTube, open Chrome, open Notepad, open Calculator, "
-    "search Google, play on YouTube, volume up, volume down, mute, "
-    "take a screenshot, what time is it, what is the date."
-)
+COMMAND_PROMPT: str | None = None
 
 # Post-wake recording
 RECORD_SECONDS          = 8      # max recording after wake word
 SILENCE_THRESHOLD_RMS   = 300    # minimum RMS below this = silence
-SILENCE_DURATION        = 1.5    # seconds of silence to end recording
-SPEECH_RMS_GATE         = 0.018  # legacy value; wake loop now only skips digital silence (0.004)
-WAKE_RING_WAIT          = 1.8    # seconds to check the wake window for a one-breath command
+SILENCE_DURATION        = 1.2    # seconds of silence to end recording
+SPEECH_RMS_GATE         = 0.018  # fallback RMS gate if Silero VAD is unavailable
+WAKE_RING_WAIT          = 0.9    # seconds to check wake window for a one-breath command
 
 PIPER_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "piper_models"
 
@@ -129,6 +125,38 @@ def _synthesise_pcm(voice, text: str) -> bytes:
         if audio:
             parts.append(audio)
     return b"".join(parts)
+
+
+def _has_speech(
+    audio: np.ndarray,
+    *,
+    threshold: float = 0.45,
+    min_speech_ms: int = 120,
+) -> bool:
+    """Return True when *audio* (mono float32, 16 kHz) contains human speech.
+
+    Uses faster-whisper's bundled Silero VAD to block ambient noise/music from
+    reaching Whisper (which otherwise hallucinates looping text continuously).
+    Falls back to a simple RMS threshold if Silero VAD is unavailable.
+    """
+    if audio.size == 0:
+        return False
+    rms = float(np.sqrt(np.mean(audio * audio)))
+    if rms < 0.004:
+        return False
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+        opts = VadOptions(
+            threshold=threshold,
+            min_speech_duration_ms=min_speech_ms,
+            min_silence_duration_ms=200,
+        )
+        segments = get_speech_timestamps(audio, opts)
+        return bool(segments)
+    except Exception as exc:
+        logger.debug("Silero VAD unavailable (%s); falling back to RMS gate.", exc)
+        return rms >= SPEECH_RMS_GATE
 
 
 # ---------------------------------------------------------------------------
@@ -692,18 +720,18 @@ class VoiceEngine:
                         .astype(np.float32) / 32768.0
                     )
 
-                    # Only skip near-digital silence. The old fixed gate
-                    # (0.018, raised further by room noise) skipped normal
-                    # speaking voices. There is no wake prompt any more, so
-                    # Whisper does not invent wake phrases on quiet audio.
+                    # Pre-gate ambient noise/silence with Silero VAD so Whisper
+                    # never hallucinates looping text on room noise or burns GPU.
                     rms = float(np.sqrt(np.mean(audio * audio)))
-                    if rms < 0.05:
-                        self._noise_floor = 0.95 * self._noise_floor + 0.05 * rms
                     now = time.time()
                     if now - last_level_log > 30:
                         last_level_log = now
                         logger.info("Wake mic level: rms=%.4f noise_floor=%.4f", rms, self._noise_floor)
                     if rms < 0.004:
+                        continue
+                    if not _has_speech(audio):
+                        if rms < 0.025:
+                            self._noise_floor = 0.95 * self._noise_floor + 0.05 * rms
                         continue
 
                     try:
@@ -712,10 +740,10 @@ class VoiceEngine:
                             audio,
                             language="en",
                             beam_size=1,
-                            vad_filter=False,
+                            vad_filter=True,
                             condition_on_previous_text=False,
                             no_speech_threshold=0.6,
-                            log_prob_threshold=-1.0,
+                            log_prob_threshold=-1.5,
                             temperature=0.0,
                         )
                         segments = list(segments)
@@ -799,16 +827,17 @@ class VoiceEngine:
     def _transcribe_command(self, audio: np.ndarray) -> str:
         """Run command STT on mono float32 audio and clean the transcript."""
         cmd_model = self._command_whisper or self._whisper
-        segments, _ = cmd_model.transcribe(
-            audio,
-            language="en",
-            beam_size=5,
-            vad_filter=True,
-            initial_prompt=COMMAND_PROMPT,
-            condition_on_previous_text=False,
-            no_speech_threshold=0.6,
-            temperature=0.0,
-        )
+        kwargs: dict = {
+            "language": "en",
+            "beam_size": 5,
+            "vad_filter": True,
+            "condition_on_previous_text": False,
+            "no_speech_threshold": 0.6,
+            "temperature": 0.0,
+        }
+        if COMMAND_PROMPT:
+            kwargs["initial_prompt"] = COMMAND_PROMPT
+        segments, _ = cmd_model.transcribe(audio, **kwargs)
         transcript = " ".join(s.text for s in segments).strip()
         transcript = _dedupe_repeats(transcript)
         transcript = strip_wake_phrase(

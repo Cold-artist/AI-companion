@@ -148,6 +148,11 @@ class AiBrain:
     def __init__(self, config=None, memory=None) -> None:
         self._config = config
         self._memory = memory   # MemoryEngine | None
+        self._ollama_base = (
+            str(config.get("ai.ollama_base", OLLAMA_BASE)).rstrip("/")
+            if config is not None
+            else OLLAMA_BASE
+        )
         self._model: str | None = None
         self._context: list[dict] = []
         self._lock = threading.Lock()
@@ -157,6 +162,16 @@ class AiBrain:
         self._app_category: str = ""
         self._app_process:  str = ""
         self._app_title:    str = ""
+
+    def _pick_model(self, available: list[str]) -> str | None:
+        pinned: str | None = None
+        if self._config is not None:
+            pinned = self._config.get("ai.preferred_model")
+        if pinned:
+            for name in available:
+                if name == pinned or name.startswith(pinned.split(":")[0]):
+                    return name
+        return select_model(available)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -171,16 +186,18 @@ class AiBrain:
         self._running = False
 
     def _init_model(self) -> None:
-        if not is_ollama_running():
+        tags_url = f"{self._ollama_base}/api/tags"
+        data = _http_get_json(tags_url, CONNECT_TIMEOUT)
+        if data is None:
             logger.warning(
                 "Ollama is not running on %s. AI features will be unavailable "
                 "until Ollama is started. Install from https://ollama.com",
-                OLLAMA_BASE,
+                self._ollama_base,
             )
             self.status = "offline"
             return
 
-        available = list_local_models()
+        available = [m.get("name", "") for m in data.get("models", [])]
         logger.info("Ollama running. Available models: %s", available)
 
         if not available:
@@ -191,18 +208,7 @@ class AiBrain:
             self.status = "offline"
             return
 
-        # Honour a user-pinned model from config if it is available
-        pinned: str | None = None
-        if self._config is not None:
-            pinned = self._config.get("ai.preferred_model")
-        if pinned:
-            for name in available:
-                if name.startswith(pinned.split(":")[0]) or name == pinned:
-                    self._model = name
-                    break
-        if self._model is None:
-            self._model = select_model(available)
-
+        self._model = self._pick_model(available)
         self.status = "ready"
         logger.info("AI brain ready with model: %s", self._model)
 
@@ -232,10 +238,11 @@ class AiBrain:
     def _infer(self, user_text: str, callback: Callable[[str, str | None], None]) -> None:
         if self.status == "offline" or self._model is None:
             # Re-check in case Ollama started after app launch
-            if is_ollama_running():
-                available = list_local_models()
+            data = _http_get_json(f"{self._ollama_base}/api/tags", CONNECT_TIMEOUT)
+            if data is not None:
+                available = [m.get("name", "") for m in data.get("models", [])]
                 if available:
-                    self._model = select_model(available)
+                    self._model = self._pick_model(available)
                     self.status = "ready"
 
         if self.status != "ready" or self._model is None:
@@ -293,7 +300,7 @@ class AiBrain:
         }
 
         logger.debug("Sending to Ollama: %s chars", len(user_text))
-        result = _http_post_json(OLLAMA_CHAT_URL, payload, INFERENCE_TIMEOUT)
+        result = _http_post_json(f"{self._ollama_base}/api/chat", payload, INFERENCE_TIMEOUT)
 
         with self._lock:
             self.status = "ready"

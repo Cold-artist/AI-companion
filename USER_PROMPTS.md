@@ -448,3 +448,12 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 - Replaced app process termination with scoped `WM_CLOSE` requests to visible, unowned windows so the app can show its normal save prompt; tests verify non-target and owned windows are not closed.
 - A live log exposed the wake-only transcript `"YouTube."` being routed as a bare-site command after `"Hey Shub."`; wake-initiated captures now discard that exact echo, with a regression test.
 - 145/145 tests pass and headless startup succeeds; the GUI was restarted with TD-034. A live public lookup for `"Shape of You Ed Sheeran"` returned no Spotify track ID. Real microphone wake quality, actual Spotify playback, and save-prompt behavior remain unverified.
+
+---
+
+## Entry 52 — 2027-01-01T10:34:04+05:30 (Full Root-Cause Audit & Revival)
+
+**User Prompt (verbatim):**
+> hey buuddy first of all see the prd and all the documents again we have done a lot of things in other agents but the thing is not working as originally we planned go to roots and every code see and then revveive this stupid ai comapnion whiich is not doing anything
+
+**Action:** Performed full read of PRD, HANDOFF, TECHNICAL_DECISIONS, USER_PROMPTS, every Python/QML source file, runtime `logs/companion.log`, and character preview renders. Identified and fixed the true root causes (see `TD-035`) instead of layering more string-stripping hacks.

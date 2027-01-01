@@ -274,8 +274,9 @@ class AppAwareness:
     # ------------------------------------------------------------------
 
     def _poll_loop(self) -> None:
-        last_process = ""
-        last_title = ""
+        with self._lock:
+            last_process = self._current_process
+            last_title = self._current_title
         while self._running:
             process, title = _get_foreground_info()
             if process != last_process or title != last_title:

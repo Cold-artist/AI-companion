@@ -30,7 +30,7 @@
   },
   "voice": {
     "wake_phrase": "hey shubh",
-    "wake_window_sec": 4.0,
+    "wake_window_sec": 3.0,
     "record_seconds": 8,
     "tts_enabled": true,
     "whisper_model": "tiny"

@@ -301,6 +301,9 @@ class ChatPanel(QWidget):
         text = self._input.text().strip()
         if not text:
             return
+        if self._thinking:
+            self._add_bubble("Please wait — still finishing the previous request.", "assistant")
+            return
         if self.on_user_activity is not None:
             try:
                 self.on_user_activity()
@@ -366,7 +369,10 @@ class ChatPanel(QWidget):
     @staticmethod
     def _is_screen_question(text: str) -> bool:
         """Return True when the user asks about the current screen."""
+        import re as _re
         t = text.lower().strip()
+        if _re.fullmatch(r"what(?:'s| is) this\??", t):
+            return True
         phrases = (
             "what's on my screen",
             "what is on my screen",
@@ -384,14 +390,14 @@ class ChatPanel(QWidget):
             "explain my screen",
             "read my screen",
             "see my screen",
-            "can you see",
+            "can you see my screen",
             "what am i doing",
             "what i am doing",
             "what's going on",
             "whats going on",
             "what is going on",
-            "what is happening",
-            "what's happening",
+            "what is happening on",
+            "what's happening on",
             "what am i looking at",
             "what am i watching",
             "what did i open",
@@ -401,9 +407,6 @@ class ChatPanel(QWidget):
             "which app is open",
             "what app is open",
             "what app am i",
-            "what is this",
-            "what's this",
-            "what's on the screen",
             "screen check",
         )
         return any(p in t for p in phrases)
@@ -514,9 +517,16 @@ class ChatPanel(QWidget):
             "current jobs",
             "job openings",
             "latest news",
-            "latest ",
+            "latest version",
+            "latest release",
+            "latest python",
+            "latest ai",
+            "latest update",
+            "latest tech",
+            "latest framework",
             "current news",
             "current price",
+            "current weather",
             "today's news",
             "todays news",
             "recent news",

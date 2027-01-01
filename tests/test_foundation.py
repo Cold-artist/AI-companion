@@ -1899,6 +1899,74 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         ):
             self.assertTrue(ChatPanel._is_screen_question(q), q)
         self.assertFalse(ChatPanel._is_screen_question("what is Python"))
+        self.assertFalse(ChatPanel._is_screen_question("what is this python error"))
+        self.assertFalse(ChatPanel._is_online_request("show me the latest file"))
+
+    def test_command_prompt_does_not_poison_youtube(self) -> None:
+        from companion.modules import voice_engine
+        self.assertFalse(voice_engine.COMMAND_PROMPT)
+
+    def test_silero_vad_blocks_silence_and_noise(self) -> None:
+        import numpy as np
+        from companion.modules.voice_engine import _has_speech
+        self.assertFalse(_has_speech(np.zeros(32000, dtype=np.float32)))
+        rng = np.random.default_rng(42)
+        noise = (rng.standard_normal(32000) * 0.015).astype(np.float32)
+        self.assertFalse(_has_speech(noise))
+
+    def test_natural_spoken_command_routing(self) -> None:
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+
+        mgr = AutomationManager()
+        # Should NOT truncate valid repeated verb inside folder name
+        self.assertEqual(
+            mgr._clean_command("open the open source folder"),
+            "open the open source folder",
+        )
+        # Leading conversational "Now" and "In Spotify app" should route properly
+        with patch.object(_auto, "play_youtube", return_value="PLAY_YT") as p_yt:
+            handled, reply = mgr.execute("Now play the song Argu.")
+            self.assertTrue(handled)
+            self.assertEqual(reply, "PLAY_YT")
+            p_yt.assert_called_once_with("Argu")
+
+        with patch.object(_auto, "play_on_spotify", return_value="PLAY_SP") as p_sp:
+            handled, reply = mgr.execute("In Spotify app play the song RZU.")
+            self.assertTrue(handled)
+            self.assertEqual(reply, "PLAY_SP")
+            p_sp.assert_called_once_with("RZU")
+
+    def test_unknown_app_does_not_launch_random_file(self) -> None:
+        from unittest.mock import patch
+        import companion.modules.automation as _auto
+        from companion.modules.automation import AutomationManager
+
+        with (
+            patch.object(_auto, "open_app", side_effect=ValueError("not found")),
+            patch.object(_auto, "_resolve_folder_by_name", return_value=None),
+            patch.object(_auto, "search_files", return_value=["C:\\fake\\secret.txt"]) as sf,
+            patch.object(_auto.os, "startfile", create=True) as startfile,
+        ):
+            handled, reply = AutomationManager().execute("open zzznonexistentapp123")
+        self.assertTrue(handled)
+        self.assertIn("Could not complete", reply)
+        sf.assert_not_called()
+        startfile.assert_not_called()
+
+    def test_ai_brain_uses_configured_ollama_base(self) -> None:
+        from companion.modules.ai_brain import AiBrain
+        from companion.config import ConfigManager
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cfg.json"
+            p.write_text(json.dumps({"ai": {"ollama_base": "http://127.0.0.1:22434/", "preferred_model": "llama3.2:3b"}}))
+            cfg = ConfigManager(user_path=p)
+            brain = AiBrain(config=cfg)
+            self.assertEqual(brain._ollama_base, "http://127.0.0.1:22434")
+            self.assertEqual(brain._pick_model(["qwen2.5:3b", "llama3.2:3b"]), "llama3.2:3b")
 
 
 if __name__ == "__main__":

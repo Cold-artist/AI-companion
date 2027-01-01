@@ -191,6 +191,11 @@ class ScreenAwareness:
             self._excluded = []
             self._preferred_model = "moondream"
 
+        self._ollama_base = (
+            str(config.get("ai.ollama_base", OLLAMA_BASE)).rstrip("/")
+            if config is not None
+            else OLLAMA_BASE
+        )
         self._model: str | None = None
         self._running = False
         self._thread: threading.Thread | None = None
@@ -306,7 +311,8 @@ class ScreenAwareness:
     # ------------------------------------------------------------------
 
     def _resolve_model(self) -> str | None:
-        available = list_local_models()
+        data = _http_get_json(f"{self._ollama_base}/api/tags", CAPTURE_TIMEOUT)
+        available = [m.get("name", "") for m in data.get("models", [])] if data else []
         if not available:
             return None
         model = select_vision_model(available, preferred=self._preferred_model)
@@ -425,7 +431,8 @@ class ScreenAwareness:
             },
         }
         logger.info("Analysing screen with vision model %s", model)
-        result = _http_post_json(OLLAMA_GENERATE_URL, payload, VISION_TIMEOUT)
+        generate_url = f"{self._ollama_base}/api/generate"
+        result = _http_post_json(generate_url, payload, VISION_TIMEOUT)
 
         with self._lock:
             self._busy = False
@@ -442,7 +449,7 @@ class ScreenAwareness:
             logger.info("Vision model returned empty response; retrying once.")
             retry_payload = dict(payload)
             retry_payload["prompt"] = "Describe what is in this image in one short sentence."
-            retry = _http_post_json(OLLAMA_GENERATE_URL, retry_payload, VISION_TIMEOUT)
+            retry = _http_post_json(generate_url, retry_payload, VISION_TIMEOUT)
             if retry:
                 answer = (retry.get("response") or "").strip()
         if not answer:
