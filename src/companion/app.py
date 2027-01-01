@@ -231,9 +231,6 @@ def run_gui(
             self.character_view.setClearColor(QColor(0, 0, 0, 0))
             layout.addWidget(self.character_view)
 
-            # Single-click on Beats opens the chat panel (wired after chat is created)
-            # _on_click is set below once chat is available.
-
             # --- Corner resize grip (bottom-right) -----------------------
             self._grip = QSizeGrip(self)
             self._grip.setFixedSize(18, 18)
@@ -632,9 +629,11 @@ def run_gui(
             chat.raise_()
             chat.activateWindow()
 
-        # Wire single-click on Beats → open chat
+        # Single-click on Beats opens chat
         window.character_view._on_click = _open_chat
-        # Memory viewer (PRD interaction menu: View memory)
+
+        # Wire single-click on Beats → open chat
+        window.character_view._on_click = _open_chat        # Memory viewer (PRD interaction menu: View memory)
         memory_dialog = None
 
         def _open_memory() -> None:
