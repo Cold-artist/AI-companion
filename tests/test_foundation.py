@@ -249,14 +249,13 @@ class TestPhase5AiBrain(unittest.TestCase):
         import time
         from companion.modules.ai_brain import AiBrain
         brain = AiBrain()
-        # Force offline state: status offline AND no model, so the re-check
-        # path also fails (model stays None regardless of Ollama availability)
+        # Force offline state: status offline AND no model
         brain.status = "offline"
         brain._model = None
-        # Patch is_ollama_running to always return False for this test
+        # Patch _http_get_json so the re-check inside _infer also sees no Ollama
         import companion.modules.ai_brain as _ab
-        _orig = _ab.is_ollama_running
-        _ab.is_ollama_running = lambda: False
+        _orig_http = _ab._http_get_json
+        _ab._http_get_json = lambda *a, **kw: None   # simulate no network response
 
         results: list = []
 
@@ -269,7 +268,7 @@ class TestPhase5AiBrain(unittest.TestCase):
             while not results and time.time() < deadline:
                 time.sleep(0.05)
         finally:
-            _ab.is_ollama_running = _orig
+            _ab._http_get_json = _orig_http
 
         self.assertTrue(results, "callback was never called")
         text, error = results[0]
@@ -1655,9 +1654,11 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         opened: list = []
         orig = _auto.webbrowser.open
         orig_res = _auto.resolve_youtube_video
+        orig_spot = _auto.resolve_spotify_track_id   # prevent live network call
         orig_inst = _auto._spotify_installed
         _auto.webbrowser.open = lambda u: opened.append(u) or True
         _auto.resolve_youtube_video = lambda q: None
+        _auto.resolve_spotify_track_id = lambda q: None   # no track found → search URL
         _auto._spotify_installed = lambda: False
         try:
             a = AutomationManager()
@@ -1667,6 +1668,7 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         finally:
             _auto.webbrowser.open = orig
             _auto.resolve_youtube_video = orig_res
+            _auto.resolve_spotify_track_id = orig_spot
             _auto._spotify_installed = orig_inst
         self.assertEqual(opened[0], "https://music.youtube.com")
         self.assertEqual(opened[1], "https://open.spotify.com/search/shape+of+you")
