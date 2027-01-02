@@ -2,7 +2,7 @@
 
 Responsibilities (Module 5 per PRD §15.2):
 - Wake-word detection: Whisper-based continuous listener that triggers on
-  "hey shubh" (or any configurable phrase). No external model needed beyond
+  "hey beats" (or any configurable phrase). No external model needed beyond
   the already-loaded faster-whisper model.
 - Speech recognition: faster-whisper (local Whisper, GPU-accelerated).
 - Text-to-speech: piper-tts (local neural TTS, offline).
@@ -10,13 +10,11 @@ Responsibilities (Module 5 per PRD §15.2):
 - Emit callbacks so the Qt UI and character animations stay in sync.
 
 Design decisions (TD-011 update):
-- Wake phrase: "hey shubh" — detected by running faster-whisper tiny on 2-second
-  rolling audio windows. No separate model or training required. The same Whisper
-  instance used for STT is reused for wake detection (loaded once, shared).
-- Wake-phrase matching is fuzzy (lowercase substring + edit-distance fallback)
-  so minor pronunciation variation ("hey shub", "hey shuba") still triggers.
+- Wake phrase: "hey beats" — detected by running faster-whisper on rolling audio
+  windows. The configured phrase and explicit transcription variants must appear
+  near the start of the window and pass Whisper confidence checks.
 - After wake detection: 8-second capture window ends on 1.5 s trailing silence.
-- STT: faster-whisper tiny, CUDA/int8 (RTX 3050), CPU/int8 fallback.
+- STT: faster-whisper small.en, CUDA/float16 (RTX 3050), with base.en fallback.
 - TTS: piper-tts en_US-ryan-medium, in-memory PCM via io.BytesIO → sounddevice.
 - Push-to-talk: ChatPanel calls start_listening() directly (bypasses wake detection).
 - All subsystems fail independently — TTS failure does not break STT.
@@ -54,13 +52,13 @@ CHANNELS           = 1
 DTYPE              = "int16"
 
 # Wake-word detection
-WAKE_PHRASE        = "hey shubh"      # primary trigger phrase
-WAKE_PHRASE_ALT    = ["hey shub", "hey shuba", "hey sub"]   # accepted variants
+WAKE_PHRASE        = "hey beats"      # primary trigger phrase
+WAKE_PHRASE_ALT    = ["hey beets", "hey beat"]   # accepted Whisper variants
 WAKE_WINDOW_SEC    = 3.0              # audio window fed to Whisper for detection
 WAKE_STRIDE_SEC    = 0.45             # how often the window slides
 # NOTE: No initial prompt for wake OR command STT. Prompting with phrase lists
-# like "Hey Shubh." or "Commands: open YouTube..." caused Whisper to hallucinate
-# "Hey Shubh." / "YouTube." / "YouTube open Spotify." on quiet or noisy audio.
+# like "Hey Beats." or "Commands: open YouTube..." can make Whisper hallucinate
+# wake phrases or commands on quiet or noisy audio.
 COMMAND_MODEL      = "small.en"       # strong English/Indian-English accuracy on RTX 3050 (~0.6 GB VRAM)
 FALLBACK_COMMAND_MODEL = "base.en"
 COMMAND_PROMPT: str | None = None
@@ -161,88 +159,41 @@ def _has_speech(
 
 
 # ---------------------------------------------------------------------------
-# Fuzzy phrase matcher
+# Wake phrase matcher
 # ---------------------------------------------------------------------------
 
-# Words Whisper commonly produces for "shubh" only. Loose sound-alikes
-# like "sup", "ssup", "shup" are NOT wake words: "hey sup" is normal
-# speech and must never wake the companion.
-_WAKE_WORDS = {
-    "shubh", "shub", "shuba", "shubha", "shubham", "shubhu", "shubhi",
-    "shubam", "shubb", "shubba", "shoob", "subh", "sub", "subha", "shoobh",
-    "shoop", "chub", "jub",
-}
-# Only clear call words count before the name. Small words like "a" or "ok"
-# are left out so normal speech cannot trigger the assistant.
-_HEY_TOKENS = {"hey", "hay", "hi", "hello"}
-_WAKE_ROOTS = ("shub", "subh", "shoob")
-_WAKE_SKELETONS = {"shb", "shbh", "shv"}
-
-
-def _wake_token(word: str, require_hey: bool = False) -> bool:
-    """Return True when *word* sounds like the name "shubh"."""
-    w = re.sub(r"[^a-z]", "", word.lower())
-    if not w or len(w) > 12:
-        return False
-    if w in _WAKE_WORDS:
-        return True
-    if w.startswith(_WAKE_ROOTS) or "shub" in w or "subh" in w:
-        return True
-    # Consonant skeleton: shubh -> shb, shove -> shv, shubler -> shblr
-    skeleton = "".join(ch for ch in w if ch not in "aeiouy")
-    if skeleton in _WAKE_SKELETONS:
-        return True
-    # Short, conservative edit-distance fallback only beside a clear hey-like
-    # call word. This catches common Whisper substitutions such as
-    # "shove", "shub", "shuv", "shoob", and "shupa" without matching a bare
-    # name or a normal word on its own.
-    if require_hey:
-        for known in ("shubh", "shub", "shuba", "shubha", "shoobh", "subh"):
-            if _edit_distance(w, known) <= 1:
-                return True
-    return False
-
-
-def _wake_match_index(tokens: list[str]) -> int | None:
-    """Return index of the wake-name token in *tokens*, or None."""
-    for i, token in enumerate(tokens):
-        prev = tokens[i - 1] if i > 0 else ""
-        if _wake_token(token):
-            return i
-        if prev in _HEY_TOKENS and _wake_token(token, require_hey=True):
-            return i
+def _wake_phrase_end(
+    transcript: str,
+    phrase: str,
+    alts: list[str],
+) -> int | None:
+    """Return the end offset of a configured wake phrase near the utterance start."""
+    words = list(re.finditer(r"[a-z0-9']+", transcript.lower()))
+    tokens = [word.group(0) for word in words]
+    for candidate in (phrase, *alts):
+        candidate_tokens = re.findall(r"[a-z0-9']+", candidate.lower())
+        if not candidate_tokens:
+            continue
+        # Avoid waking on a phrase that only appears later in surrounding speech.
+        start_count = min(2, len(tokens) - len(candidate_tokens) + 1)
+        for start in range(max(0, start_count)):
+            end = start + len(candidate_tokens)
+            if tokens[start:end] == candidate_tokens:
+                return words[end - 1].end()
     return None
 
 
 def _phrase_detected(transcript: str, phrase: str, alts: list[str]) -> bool:
-    """Return True if transcript contains a hey-like word + name (like Alexa).
+    """Match only the configured phrase or aliases near the start of the utterance."""
+    return _wake_phrase_end(transcript, phrase, alts) is not None
 
-    A bare "shubh" is not enough: the wake phrase needs a leading call word
-    so normal speech that mentions the name does not start listening.
-    """
-    t = transcript.lower().strip()
-    if not t:
-        return False
-    words = re.findall(r"[a-z']+", t)
-    # Alexa-style: a hey-like token immediately before a shubh-like token.
-    # The name token must look or sound like "shubh" (strict). No fuzzy
-    # edit-distance window, because that fired on normal sentences.
-    for i in range(len(words) - 1):
-        if words[i] in _HEY_TOKENS and _wake_token(words[i + 1], require_hey=True):
-            return True
-    # Fused mishearings like "Payshub" or "Heysub".
-    for word in words:
-        for hey in _HEY_TOKENS:
-            if word.startswith(hey) and len(word) > len(hey) + 1:
-                if _wake_token(word[len(hey):], require_hey=True):
-                    return True
-    # Exact configured phrase or explicit alternatives (they already include "hey")
-    if phrase and re.search(r"\b" + re.escape(phrase.lower()) + r"\b", t):
-        return True
-    for alt in alts:
-        if alt and re.search(r"\b" + re.escape(alt.lower()) + r"\b", t):
-            return True
-    return False
+
+def _wake_confidence_ok(segments: list) -> bool:
+    """Reject wake candidates that Whisper itself marks as uncertain or non-speech."""
+    return bool(segments) and all(
+        segment.avg_logprob >= -1.5 and segment.no_speech_prob <= 0.4
+        for segment in segments
+    )
 
 
 def _collapse_repeated_words(text: str) -> str:
@@ -357,39 +308,18 @@ def _strip_asr_wake_echo(transcript: str) -> str:
 
 def strip_wake_phrase(transcript: str, phrase: str = WAKE_PHRASE,
                       alts: list[str] | None = None) -> str:
-    """Remove the wake phrase (and a leading "hey") from a transcript."""
+    """Remove a configured wake phrase at the start of a transcript."""
     if not transcript:
         return ""
-    words = list(re.finditer(r"[A-Za-z']+", transcript))
-    idx = _wake_match_index([m.group(0) for m in words])
-    if idx is not None:
-        end = words[idx].end()
-        rest = transcript[end:]
-        return re.sub(r"^[\s,.:;!?\-]+", "", rest).strip()
-    # Fallback: plain phrase removal
-    low = transcript.lower()
-    for candidate in [phrase] + list(alts or []):
-        pos = low.find(candidate)
-        if pos >= 0:
-            rest = transcript[pos + len(candidate):]
-            return re.sub(r"^[\s,.:;!?\-]+", "", rest).strip()
+    aliases = (
+        WAKE_PHRASE_ALT
+        if alts is None and phrase.casefold() == WAKE_PHRASE
+        else list(alts or [])
+    )
+    end = _wake_phrase_end(transcript, phrase, aliases)
+    if end is not None:
+        return re.sub(r"^[\s,.:;!?\-]+", "", transcript[end:]).strip()
     return transcript.strip()
-
-
-def _edit_distance(a: str, b: str) -> int:
-    """Levenshtein distance between two strings."""
-    if len(a) < len(b):
-        a, b = b, a
-    if not b:
-        return len(a)
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        curr = [i]
-        for j, cb in enumerate(b, 1):
-            curr.append(min(prev[j] + 1, curr[j - 1] + 1,
-                            prev[j - 1] + (ca != cb)))
-        prev = curr
-    return prev[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -439,7 +369,11 @@ class VoiceEngine:
                 self._wake_window = max(2.0, min(4.0, configured))
             except (TypeError, ValueError):
                 self._wake_window = WAKE_WINDOW_SEC
-        self._wake_alts = WAKE_PHRASE_ALT
+        self._wake_alts = (
+            WAKE_PHRASE_ALT
+            if self._wake_phrase.casefold() == WAKE_PHRASE
+            else []
+        )
 
         # Callbacks
         self.on_wake_word:       Callable[[], None]       | None = None
@@ -575,7 +509,7 @@ class VoiceEngine:
     # ------------------------------------------------------------------
 
     def start_wake_word_detection(self) -> None:
-        """Start continuous Whisper-based 'hey shubh' detection."""
+        """Start continuous Whisper-based wake-phrase detection."""
         if self._ww_thread and self._ww_thread.is_alive():
             return
         self._ww_thread = threading.Thread(
@@ -659,7 +593,7 @@ class VoiceEngine:
                         continue
 
                     # Follow-up after a spoken reply: listen for a few seconds
-                    # without needing "hey shubh" again.
+                    # without needing the wake phrase again.
                     if (
                         self._followup_pending
                         and not self._listening
@@ -780,8 +714,15 @@ class VoiceEngine:
                             % (segment.avg_logprob, segment.no_speech_prob)
                             for segment in segments
                         )
+                        if not _wake_confidence_ok(segments):
+                            logger.info(
+                                "Ignoring low-confidence wake candidate %r (%s).",
+                                transcript[:120],
+                                segment_quality or "no segment confidence available",
+                            )
+                            continue
                         # Keep the whole window. The command may already be
-                        # inside it ("hey shubh open notepad") or start right
+                        # inside it ("hey beats open notepad") or start right
                         # after it (still in the queue).
                         ring_audio = np.concatenate(ring, axis=0).flatten()
                         logger.info(
@@ -868,7 +809,7 @@ class VoiceEngine:
         """Capture a spoken command from an already-open mic stream queue.
 
         *initial_audio* holds the raw wake window (int16). It may already
-        contain a one-breath command ("hey shubh open notepad"). If it does
+        contain a one-breath command ("hey beats open notepad"). If it does
         not, it is dropped and the capture waits for a fresh sentence.
 
         Caller must set ``self._listening = True`` before calling.

@@ -1,7 +1,7 @@
 # HANDOFF
 
-**Last updated:** After TD-038 — high-contrast activity feedback, listening cues, and thinking/search status
-**Next agent starts here:** The current user-directed Beats octopus uses a **110×130** overlay with a contrasting, color-coded activity aura, compact state badge, distinct listening-start/stop cues, and visible thinking/searching/screen-analysis states. **161/161 tests pass.** Updated app was relaunched; live microphone behavior and on-desktop visual acceptance remain to be checked.
+**Last updated:** After TD-039 — switch wake phrase to “Hey Beats” and reject weak/late wake matches
+**Next agent starts here:** The user-selected wake phrase is **“Hey Beats”**. Matching now accepts only the configured phrase or explicit aliases near the start of the transcript, and rejects low-confidence Whisper segments. One-breath commands remain supported. **161/161 tests pass.** After restart, the live log recognized “Hey, beats” at `avg_logprob=-0.76`, `no_speech_prob=0.01` and entered capture; the capture returned no command, so one-breath acceptance is still pending.
 
 ---
 
@@ -26,11 +26,11 @@
 ## Current Task and Verification
 
 - **Active phase:** Phase 13 — reliability follow-up.
-- **Last completed task:** TD-038 — added contrasting color-coded activity feedback, compact status badges, distinct listening-start/stop tones, and visible thinking/searching/screen-analysis states without opening chat automatically.
-- **Current working state:** All 161 unit tests pass. The old app instance was identified by its exact PID and command line, stopped, and relaunched with the updated code. Listening callback duplication is guarded; a Qt test-only deferred-signal warning was fixed by marking render-only test widgets as already initialized.
-- **Files modified for this task:** `src/companion/app.py`, `src/companion/character_view.py`, `src/companion/chat_panel.py`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`.
-- **Testing:** 161/161 unit tests pass; the 7 focused Beats tests pass without the deferred Qt signal error; `py_compile` and `git diff --check` pass. Full-suite output still includes unrelated config-fixture and HTTP/resource cleanup warnings.
-- **Incomplete work:** Live visual acceptance and real-microphone cue/listening behavior remain pending; Spotify playback and real Windows save-dialog behavior are also still unverified.
+- **Last completed task:** TD-039 — changed the default wake phrase to “Hey Beats”, removed broad Shubh-specific fuzzy matching, limited phrase matching to the start of the rolling transcript, and added a confidence gate.
+- **Current working state:** The tracked default and local user config both use “hey beats”; one-breath command text is stripped after the wake phrase. All 161 unit tests pass. The updated app is running with a visible 110×130 overlay; the live log recorded one high-confidence wake candidate and started capture, but no command was transcribed.
+- **Files modified for this task:** `src/companion/modules/voice_engine.py`, `config/default_config.json`, `tests/test_foundation.py`, `HANDOFF.md`, `TECHNICAL_DECISIONS.md`, `USER_PROMPTS.md`; the ignored local `data/config.json` wake setting was migrated.
+- **Testing:** 161/161 unit tests pass; Python compilation and `git diff --check` pass. Live recognition/capture remains unverified. Full-suite output includes pre-existing config-fixture, HTTP cleanup, and Qt object cleanup warnings.
+- **Incomplete work:** Confirm that the user intentionally spoke “Hey Beats,” then test a command immediately after it in one breath and inspect the resulting transcript. Spotify playback, real Windows save-dialog behavior, and sustained desktop visual acceptance remain unverified.
 
 ---
 
@@ -50,13 +50,13 @@ Current user-directed desktop character is **Beats**, the octopus design created
 - **System tray** — hide/show, open chat, exit.
 - **Right-click context menu** — character states, expressions, always-on-top, Start with Windows, **Analyse screen**, **Screen awareness toggle**, **Pause screen awareness**, **Search the internet**, **Open application**, **Search files**, hide, exit.
 - **AI chat panel** — text conversation via `qwen2.5:3b` through Ollama.
-- **Voice** — "hey shubh" wake word, push-to-talk mic, TTS toggle (piper-tts).
+- **Voice** — “hey beats” wake phrase, push-to-talk mic, TTS toggle (piper-tts); wake matching is confidence-gated and prefix-only.
 - **Memory** — SQLite at `data/memory.db`. Conversations saved; pinned facts injected into prompts.
 - **App awareness** — foreground window polling every 2 s; 13 categories; context injection; character reactions.
 - **Screen awareness (Phase 9)** — on-demand capture with `mss`, local vision via Ollama `moondream:latest`, privacy toggles, excluded apps, optional periodic analysis (off by default).
 - **Legacy human character (TD-020)** — historical 3D model and animation implementation; superseded in the visible overlay by the user-directed Beats octopus. Its old 260×300 sizing and desktop-walking description no longer describe the current character.
 - **Companion behaviour fixes (TD-021)** — chat window no longer auto-opens on wake/transcript/reply (only from tray or right-click menu). Behaviour/reminder notices are silent bubbles; no random speech. The only unprompted line is the one-time startup greeting "Hello, what can I do for you today?". Voice wake loop now drains queued audio and waits for a short post-speech cooldown, so it does not re-read its own trigger or TTS echo (fixes repeated words/commands). Listening shows a pulsing aura around the character and plays a short two-tone chime. Automation handles more commands: open folders, open files by name, YouTube/Google searches and "play X on youtube", volume/media keys, screenshot, show desktop, lock, copy/paste/undo/save, tab/window shortcuts, time/date, plus filler stripping ("can you ... for me please"). 117/117 tests pass.
-- **Wake word restores hidden companion (TD-022)** — if the companion is hidden to the tray (right-click > Hide companion, tray > Hide companion, or close) or minimized, saying "hey shubh" shows and raises it again. Voice keeps running while hidden. "Exit companion" fully quits the app, so voice is off until the app is started again. Fixed missing `listening_ended` bridge signal that crashed `ChatPanel` construction on launch; app relaunched and running.
+- **Wake word restores hidden companion (TD-022)** — if the companion is hidden to the tray (right-click > Hide companion, tray > Hide companion, or close) or minimized, saying the configured wake phrase shows and raises it again. Voice keeps running while hidden. "Exit companion" fully quits the app, so voice is off until the app is started again. Fixed missing `listening_ended` bridge signal that crashed `ChatPanel` construction on launch; app relaunched and running.
 - **Voice gate fix (TD-026)** — wake loop no longer drops quiet/medium speech; only RMS < 0.004 is skipped. Live log confirms transcripts are produced; every wake transcript, mic level (30 s) and no-audio warning are logged. Strict wake matcher kept, plus "Hey, Sup!"/"Payshub" variants. Real-mic wake check pending.
 - **GPU voice fix (TD-025)** — added optional NVIDIA cuBLAS/cuDNN pip packages and a startup helper that adds their DLL folders to PATH. Whisper `base.en` now runs on CUDA/float16 for both wake and commands (~0.05 s per 2 s wake window). Wake window 2.0 s, stride 0.35 s, strict "hey + shubh" matcher kept. Synthetic check: base.en recognised all tested "Hey Shubh" phrases; silence and noise did not wake. Live log: base.en CUDA loaded, no false wake in 30 s. Real-mic check pending.
 - **Voice reliability fixes (TD-024)** — removed the wake prompt that made Whisper hallucinate "Hey Shubh." on noise (this caused endless random listening and speaking). Wake matching is now strict: clear hey word + shubh-like name, no fuzzy fallback. The wake window is reused for one-breath commands; silence is never transcribed; cooldown after speech is longer. Automation opens installed apps by Start Menu/registry lookup, opens folders by simple name, and accepts bare site names like "youtube". 119/119 tests pass; fake-mic capture and routing checks pass. Real-mic test pending.
@@ -104,9 +104,9 @@ Current user-directed desktop character is **Beats**, the octopus design created
 ## Exact Next Task
 
 Continue Phase 13 reliability work:
-1. Get desktop acceptance that the Beats octopus and its aura/status badge are visible at the requested compact size and remain near the bottom during listening and speaking.
-2. Verify the user's real microphone produces exactly one distinct start and stop cue per capture, and that thinking/searching feedback is visible during a delayed request.
-3. Verify wake-word capture with the user's real microphone and inspect the logged transcript/segment scores.
+1. Have the user test “Hey Beats” and a wake-plus-command utterance in one breath; inspect the wake transcript and Whisper confidence before considering further tuning.
+2. Get desktop acceptance that the Beats octopus and its aura/status badge are visible at the requested compact size and remain near the bottom during listening and speaking.
+3. Verify the user's real microphone produces exactly one distinct start and stop cue per capture, and that thinking/searching feedback is visible during a delayed request.
 4. Verify a named Spotify track actually starts; when lookup fails, the current fallback only opens search and requires the user to choose a result.
 5. Verify the graceful app-close request on a harmless real window and confirm an unsaved document's save prompt is preserved.
 
@@ -145,7 +145,7 @@ AI companion/
 │       ├── online_research.py               Web search + summarisation (Phase 10)
 │       ├── screen_awareness.py              Screen capture + vision (Phase 9)
 │       └── voice_engine.py                  Wake word + STT + TTS (Phase 6)
-├── tests/test_foundation.py                 161 tests (Phases 1-13 + TD-035/036/037/038, all pass)
+├── tests/test_foundation.py                 161 tests (Phases 1-13 + TD-035/036/037/038/039, all pass)
 └── data/                                    GITIGNORED — runtime data
 ```
 

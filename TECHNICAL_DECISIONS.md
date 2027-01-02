@@ -447,3 +447,14 @@ Permanent record of architectural decisions, environment findings, dependencies,
   - Keep chat hidden for voice requests; the character itself provides progress feedback.
 - **Verification:** Added focused tests for rendered activity-state visibility, distinct cue waveforms, progress feedback without opening chat, and listening callback deduplication. All 161 tests pass; the 7 focused Beats tests pass without the deferred Qt test signal error. `py_compile` and `git diff --check` pass.
 - **Limitations:** Audio and microphone behavior have not been acceptance-tested live. The running app was restarted to load the changes; desktop visual acceptance remains pending.
+
+## TD-039 — “Hey Beats” Wake Phrase and Conservative Wake Matching
+- **Date:** 2027-01-02
+- **Evidence:** Recent wake logs showed speech windows being transcribed as unrelated phrases, while broad Shubh-specific sound-alike matching could accept a wake-like phrase embedded late in a longer sentence. Whisper segment confidence was logged but not used to decide whether to start capture.
+- **Decision and changes:**
+  - At the user's choice, set the default and saved wake phrase to **“Hey Beats”**, with only explicit “Hey Beets” and “Hey Beat” transcription aliases. “Cool” was not selected because it is a common standalone word.
+  - Match the configured phrase only within the first two transcript tokens, so a phrase appearing later in surrounding conversation does not wake the app.
+  - Require Whisper `avg_logprob >= -1.5` and `no_speech_prob <= 0.4` before starting a wake capture.
+  - Keep the existing rolling Whisper recognizer and same-stream capture; strip the new phrase before dispatching one-breath commands.
+- **Verification:** Added regressions for exact/alias wake phrases, old and late-position phrase rejection, confidence filtering, and stripping the new phrase before a one-breath command. The full suite passes: 161/161 tests; Python compilation and `git diff --check` pass.
+- **Limitations:** After restart, the live log recorded “Hey, beats” with `avg_logprob=-0.76`, `no_speech_prob=0.01` and entered capture, which ended with an empty transcript. This shows the wake candidate passed the new gate, but does not confirm the user intentionally spoke it or that one-breath command capture works live. Confirm both before further tuning.

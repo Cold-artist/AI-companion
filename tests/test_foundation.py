@@ -549,7 +549,7 @@ class TestPhase6VoiceEngine(unittest.TestCase):
         from companion.modules.voice_engine import VoiceEngine, WAKE_PHRASE
         v = VoiceEngine()
         self.assertEqual(v._wake_phrase, WAKE_PHRASE)
-        self.assertEqual(WAKE_PHRASE, "hey shubh")
+        self.assertEqual(WAKE_PHRASE, "hey beats")
 
     def test_config_wake_phrase_override(self) -> None:
         """Wake phrase must be read from config when provided."""
@@ -563,48 +563,43 @@ class TestPhase6VoiceEngine(unittest.TestCase):
             cfg = ConfigManager(user_path=p)
             v = VoiceEngine(config=cfg)
             self.assertEqual(v._wake_phrase, "hey shubh")
+            self.assertEqual(v._wake_alts, [])
+            from companion.modules.voice_engine import _phrase_detected
+            self.assertTrue(_phrase_detected("Hey Shubh open Notepad", v._wake_phrase, v._wake_alts))
+            self.assertFalse(_phrase_detected("Hey Beats open Notepad", v._wake_phrase, v._wake_alts))
 
     def test_phrase_detected_exact(self) -> None:
         from companion.modules.voice_engine import _phrase_detected
-        self.assertTrue(_phrase_detected("hey shubh what time is it", "hey shubh", []))
+        self.assertTrue(_phrase_detected("hey beats what time is it", "hey beats", []))
 
     def test_phrase_detected_variant(self) -> None:
-        from companion.modules.voice_engine import _phrase_detected
-        self.assertTrue(_phrase_detected("hey shub open spotify", "hey shubh", ["hey shub"]))
+        from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE_ALT
+        self.assertTrue(_phrase_detected("hey beets open spotify", "hey beats", WAKE_PHRASE_ALT))
+        self.assertTrue(_phrase_detected("hey beat open spotify", "hey beats", WAKE_PHRASE_ALT))
 
     def test_phrase_not_detected(self) -> None:
-        from companion.modules.voice_engine import _phrase_detected
-        self.assertFalse(_phrase_detected("hello there how are you", "hey shubh", ["hey shub"]))
+        from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE_ALT
+        self.assertFalse(_phrase_detected("hello there how are you", "hey beats", WAKE_PHRASE_ALT))
 
     def test_phrase_detected_whisper_misspellings(self) -> None:
         from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
         for transcript in (
-            "Hey, shove! Open up my YouTube.",
-            "Hey, Shubler time is it.",
-            "Hey Shub! open youtube",
-            "Hey Subh open notepad",
+            "Hey, Beats! Open up my YouTube.",
+            "Hey Beets, what time is it?",
+            "Hey Beat, open YouTube",
         ):
             self.assertTrue(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
             )
-        # Loose greetings must not trigger the wake word.
-        for transcript in ("Hey, Sup!", "Hey ssup", "Payshub, open NotePad."):
+        # Similar-sounding but unconfigured phrases must not trigger the wake word.
+        for transcript in ("Hey, Shub!", "Hey, Beach!", "Hey, Sup!", "Hey ssup"):
             self.assertFalse(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
             )
-        self.assertFalse(_phrase_detected("Shut up and listen", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        self.assertFalse(_phrase_detected("show me the news", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        # Alexa-style: the name alone must not trigger listening.
-        self.assertFalse(_phrase_detected("Shubh open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        self.assertFalse(_phrase_detected("ask shubh about it", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        # Whisper hallucinations and normal sentences must never wake the app.
+        # Do not wake on a phrase that appears later in unrelated speech.
         for transcript in (
-            "Hey, Chuck.",
-            "Hey should we go",
-            "They should open it",
-            "Here you go.",
-            "Do those both.",
-            "What would it be?",
+            "I like the Beats headphones, hey beats open Spotify.",
+            "We were talking about games, hey beets open the browser.",
         ):
             self.assertFalse(
                 _phrase_detected(transcript, WAKE_PHRASE, WAKE_PHRASE_ALT), transcript
@@ -612,16 +607,34 @@ class TestPhase6VoiceEngine(unittest.TestCase):
 
     def test_strip_wake_phrase(self) -> None:
         from companion.modules.voice_engine import strip_wake_phrase, _strip_hey_prefix
-        self.assertEqual(strip_wake_phrase("Hey Shubh open up my YouTube."), "open up my YouTube.")
-        self.assertEqual(strip_wake_phrase("Hey, shove! find jobs for me"), "find jobs for me")
+        self.assertEqual(strip_wake_phrase("Hey Beats open up my YouTube."), "open up my YouTube.")
+        self.assertEqual(
+            strip_wake_phrase("Hey, Beets! find jobs for me"),
+            "find jobs for me",
+        )
+        self.assertEqual(strip_wake_phrase("Hey Shubh open up my YouTube."), "Hey Shubh open up my YouTube.")
         self.assertEqual(strip_wake_phrase("open notepad"), "open notepad")
         self.assertEqual(_strip_hey_prefix("Hey, open up the YouTube."), "open up the YouTube.")
 
-    def test_edit_distance(self) -> None:
-        from companion.modules.voice_engine import _edit_distance
-        self.assertEqual(_edit_distance("hey shubh", "hey shubh"), 0)
-        self.assertEqual(_edit_distance("hey shub", "hey shubh"), 1)
-        self.assertEqual(_edit_distance("", "abc"), 3)
+    def test_wake_requires_confident_whisper_segment(self) -> None:
+        from types import SimpleNamespace
+        from companion.modules.voice_engine import _wake_confidence_ok
+
+        self.assertTrue(
+            _wake_confidence_ok([
+                SimpleNamespace(avg_logprob=-1.0, no_speech_prob=0.2),
+            ])
+        )
+        self.assertFalse(
+            _wake_confidence_ok([
+                SimpleNamespace(avg_logprob=-1.0, no_speech_prob=0.41),
+            ])
+        )
+        self.assertFalse(
+            _wake_confidence_ok([
+                SimpleNamespace(avg_logprob=-1.51, no_speech_prob=0.2),
+            ])
+        )
 
     def test_speak_empty_string_is_noop(self) -> None:
         from companion.modules.voice_engine import VoiceEngine
@@ -1848,13 +1861,18 @@ class TestPhase13StabilityOptimisation(unittest.TestCase):
 class TestVoiceAndAutomationPolish(unittest.TestCase):
     """Regression tests for wake follow-up, repeat cleanup, apps, music, screen."""
 
-    def test_wake_is_strict_hey_shubh(self) -> None:
+    def test_wake_is_strict_hey_beats(self) -> None:
         from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
-        self.assertTrue(_phrase_detected("Hey shubh open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        self.assertTrue(_phrase_detected("hey shub", WAKE_PHRASE, WAKE_PHRASE_ALT))
-        # Loose greetings must never wake the companion.
-        for phrase in ("hey sup", "Hey ssup open notepad", "hey sup what's up",
-                       "hey stop", "hey, what's up"):
+        self.assertTrue(_phrase_detected("Hey Beats open notepad", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        self.assertTrue(_phrase_detected("hey beets", WAKE_PHRASE, WAKE_PHRASE_ALT))
+        # Old wake words and common greetings must not wake the companion.
+        for phrase in (
+            "hey shubh open notepad",
+            "hey sup",
+            "Hey ssup open notepad",
+            "hey stop",
+            "hey, what's up",
+        ):
             self.assertFalse(
                 _phrase_detected(phrase, WAKE_PHRASE, WAKE_PHRASE_ALT), phrase
             )
@@ -2073,14 +2091,14 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
         resolve_video.assert_not_called()
         open_url.assert_not_called()
 
-    def test_transcribe_removes_observed_wake_word_mishearing(self) -> None:
+    def test_transcribe_strips_wake_phrase_before_one_breath_command(self) -> None:
         from types import SimpleNamespace
         import numpy as np
         from companion.modules.voice_engine import VoiceEngine, _strip_asr_wake_echo
 
         class _Model:
             def transcribe(self, audio, **kwargs):
-                return [SimpleNamespace(text="YouTube open Spotify")], None
+                return [SimpleNamespace(text="Hey Beets, open Spotify")], None
 
         voice = VoiceEngine()
         voice._command_whisper = _Model()
@@ -2092,6 +2110,7 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
             _strip_asr_wake_echo("YouTube tutorials are useful."),
             "YouTube tutorials are useful.",
         )
+        self.assertEqual(_strip_asr_wake_echo("YouTube open Spotify"), "open Spotify")
 
     def test_wake_only_youtube_transcript_is_not_dispatched(self) -> None:
         import queue
@@ -2211,9 +2230,9 @@ class TestVoiceAndAutomationPolish(unittest.TestCase):
 
     def test_wake_variants_from_live_log(self) -> None:
         from companion.modules.voice_engine import _phrase_detected, WAKE_PHRASE, WAKE_PHRASE_ALT
-        for phrase in ("Hey, Shoop!", "Hey Chub", "Hey, Jub.", "Hey Shub!"):
+        for phrase in ("Hey, Beats!", "Hey Beets.", "Hey Beat!"):
             self.assertTrue(_phrase_detected(phrase, WAKE_PHRASE, WAKE_PHRASE_ALT), phrase)
-        for bad in ("Hey sup", "Hey ssup", "shoop", "chub"):
+        for bad in ("Hey sup", "Hey ssup", "Hey Shub", "Hey Beach"):
             self.assertFalse(_phrase_detected(bad, WAKE_PHRASE, WAKE_PHRASE_ALT), bad)
 
     def test_residual_wake_mishearing_and_spotify_routing(self) -> None:

@@ -29,7 +29,7 @@
     "keep_alive": "5m"
   },
   "voice": {
-    "wake_phrase": "hey shubh",
+    "wake_phrase": "hey beats",
     "wake_window_sec": 3.0,
     "record_seconds": 8,
     "tts_enabled": true,

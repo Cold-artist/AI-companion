@@ -488,3 +488,16 @@ Multiple "next step", "go for it", "move to next phase" prompts authorising cont
 **Requirement:** Make the listening aura visible, give distinct start/stop audio cues, and communicate thinking/searching progress on the character.
 
 **Action:** Added color-coded aura/status feedback for listening, thinking, searching, and screen analysis; distinct rising/falling listening tones; and callback deduplication. Progress feedback does not open chat automatically. Added focused regressions; all 161 tests pass. Live microphone/audio and desktop visual acceptance remain pending.
+
+---
+
+## Entry 56 — 2027-01-02 (Improve Wake Recognition and Change the Wake Phrase)
+
+**User Prompt (verbatim):**
+> hey i think we need to more work on this comapnion as his listening compatblites are to low or like his waking up one also its doenst listen in one go and when i open terminal i get to know that he is making he shubh to random words as ucan see terminal and search so eitehr we need to mkae it perfect or make it waking sound to normal like cool cox it can identify that easliy without changing what do u say first lets work on this only
+
+**Choice:** `beats` (change the wake phrase to “Hey Beats”).
+
+**Requirement:** Work only on wake activation and one-breath command capture; reduce random wake triggers and keep the command following the wake phrase.
+
+**Action:** Changed the configured phrase to “Hey Beats”, limited matching to the start of the transcript, added a Whisper confidence gate, and updated phrase stripping/tests. Real-microphone acceptance is pending.
